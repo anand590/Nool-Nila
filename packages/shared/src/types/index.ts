@@ -5,6 +5,11 @@ export interface UserDto {
   name: string;
   email: string;
   role: UserRole;
+  roles?: string[];
+  permissions?: string[];
+  status?: string;
+  emailVerified?: boolean;
+  lastLoginAt?: string | null;
   phone?: string | null;
   createdAt: string;
 }

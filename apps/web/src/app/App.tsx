@@ -10,9 +10,9 @@ import { WhatsAppButton } from '../components/ui/WhatsAppButton';
 import { HomePage } from '../pages/HomePage';
 import { ShopPage } from '../pages/ShopPage';
 import { CollectionPage } from '../pages/CollectionPage';
-import { ProductDetailPage } from '../pages/ProductDetailPage';
+const ProductDetailPage=React.lazy(()=>import('../pages/ProductDetailPage').then(m=>({default:m.ProductDetailPage})));
 import { CartPage } from '../pages/CartPage';
-import { CheckoutPage } from '../pages/CheckoutPage';
+const CheckoutPage=React.lazy(()=>import('../pages/CheckoutPage').then(m=>({default:m.CheckoutPage})));
 import { OrderConfirmationPage } from '../pages/OrderConfirmationPage';
 import { WishlistPage } from '../pages/WishlistPage';
 
@@ -21,7 +21,7 @@ import { LoginPage } from '../pages/auth/LoginPage';
 import { RegisterPage } from '../pages/auth/RegisterPage';
 import { ForgotPasswordPage } from '../pages/auth/ForgotPasswordPage';
 import { AccountPage } from '../pages/account/AccountPage';
-import { OrderHistoryPage } from '../pages/account/OrderHistoryPage';
+const OrderHistoryPage=React.lazy(()=>import('../pages/account/OrderHistoryPage').then(m=>({default:m.OrderHistoryPage})));
 
 // Static Policy Pages
 import {
@@ -36,12 +36,16 @@ import { NotFoundPage } from '../pages/NotFoundPage';
 
 // Admin Pages
 import { AdminLayout } from '../pages/admin/AdminLayout';
-import { AdminOverviewPage } from '../pages/admin/AdminOverviewPage';
-import { AdminProductsPage } from '../pages/admin/AdminProductsPage';
-import { AdminOrdersPage } from '../pages/admin/AdminOrdersPage';
-import { AdminInventoryPage } from '../pages/admin/AdminInventoryPage';
-import { AdminCategoriesPage } from '../pages/admin/AdminCategoriesPage';
-import { AdminSettingsPage } from '../pages/admin/AdminSettingsPage';
+import {AccountSettings,AccessDenied} from '../pages/account/AccountSettings';
+import {TokenPage} from '../pages/auth/TokenPage';
+import {ResendVerification} from '../pages/auth/ResendVerification';
+const workspacePage=(name:'Overview'|'UsersPage'|'RolesPage'|'AnalyticsPage'|'AuditPage')=>React.lazy(()=>import('../pages/admin/WorkspacePages').then(m=>({default:m[name]})));
+const Overview=workspacePage('Overview'), UsersPage=workspacePage('UsersPage'), RolesPage=workspacePage('RolesPage'), AnalyticsPage=workspacePage('AnalyticsPage'), AuditPage=workspacePage('AuditPage');
+const AdminProductsPage=React.lazy(()=>import('../pages/admin/AdminProductsPage').then(m=>({default:m.AdminProductsPage})));
+const AdminOrdersPage=React.lazy(()=>import('../pages/admin/AdminOrdersPage').then(m=>({default:m.AdminOrdersPage})));
+const AdminInventoryPage=React.lazy(()=>import('../pages/admin/AdminInventoryPage').then(m=>({default:m.AdminInventoryPage})));
+const AdminCategoriesPage=React.lazy(()=>import('../pages/admin/AdminCategoriesPage').then(m=>({default:m.AdminCategoriesPage})));
+const AdminSettingsPage=React.lazy(()=>import('../pages/admin/AdminSettingsPage').then(m=>({default:m.AdminSettingsPage})));
 
 // Storefront Shell with Announcement, Header, Footer, and WhatsApp Widget
 const StorefrontLayout: React.FC = () => {
@@ -61,7 +65,7 @@ const StorefrontLayout: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <Routes>
+    <React.Suspense fallback={<p role="status" className="p-8">Loading workspace…</p>}><Routes>
       {/* Customer Storefront Routes */}
       <Route element={<StorefrontLayout />}>
         <Route path="/" element={<HomePage />} />
@@ -78,6 +82,11 @@ export const App: React.FC = () => {
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/account" element={<AccountPage />} />
+        <Route path="/account/settings" element={<AccountSettings/>}/>
+        <Route path="/access-denied" element={<AccessDenied/>}/>
+        <Route path="/resend-verification" element={<ResendVerification/>}/>
+        <Route path="/verify-email" element={<TokenPage mode="verify"/>}/>
+        <Route path="/reset-password" element={<TokenPage mode="reset"/>}/>
         <Route path="/account/orders" element={<OrderHistoryPage />} />
 
         {/* Static Policies */}
@@ -94,13 +103,18 @@ export const App: React.FC = () => {
 
       {/* Admin Dashboard Protected Routes */}
       <Route path="/admin" element={<AdminLayout />}>
-        <Route index element={<AdminOverviewPage />} />
+        <Route index element={<Overview/>}/>
+        <Route path="users" element={<UsersPage/>}/>
+        <Route path="roles" element={<RolesPage/>}/>
+        <Route path="analytics" element={<AnalyticsPage/>}/>
+        <Route path="audit" element={<AuditPage/>}/>
         <Route path="products" element={<AdminProductsPage />} />
         <Route path="orders" element={<AdminOrdersPage />} />
         <Route path="inventory" element={<AdminInventoryPage />} />
         <Route path="categories" element={<AdminCategoriesPage />} />
         <Route path="settings" element={<AdminSettingsPage />} />
       </Route>
-    </Routes>
+    </Routes></React.Suspense>
   );
 };
+

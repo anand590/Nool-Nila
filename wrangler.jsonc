@@ -1,0 +1,24 @@
+{
+  "name": "nool-nila-preview",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-21",
+  "vars": {
+    "PUBLIC_ORIGIN": "https://nool-nila-preview.anandarraman1999.workers.dev"
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "nool-nila-store",
+      "database_id": "11c6541b-cbbc-4b1b-b2f3-10534cf638f3"
+    }
+  ],
+  "assets": {
+    "directory": "./apps/web/dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": [
+      "/api/*",
+      "/media/*"
+    ]
+  }
+}

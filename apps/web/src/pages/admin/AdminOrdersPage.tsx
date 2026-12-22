@@ -1,3 +1,4 @@
+import {useAuth} from '../../context/AuthContext';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -17,6 +18,8 @@ import {
 } from 'lucide-react';
 
 export const AdminOrdersPage: React.FC = () => {
+  const {can}=useAuth();
+  const {data:reviewers}=useQuery({queryKey:['reviewers'],enabled:can('tasks.manage'),queryFn:async()=>(await fetchApi<any[]>('/admin/tasks')).data});
   const [searchParams, setSearchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -374,7 +377,7 @@ export const AdminOrdersPage: React.FC = () => {
               </div>
 
               {/* Shipping Inputs if moving to Shipped */}
-              {activeOrder.status === ORDER_STATUS.PROCESSING && (
+              {can('orders.update') && activeOrder.status === ORDER_STATUS.PROCESSING && (
                 <div className="grid grid-cols-2 gap-3 p-3 bg-indigo-50 border border-indigo-200 rounded-lg text-xs">
                   <div>
                     <label className="block font-semibold text-indigo-950 mb-1">Courier Carrier</label>
@@ -420,7 +423,7 @@ export const AdminOrdersPage: React.FC = () => {
                   </>
                 )}
 
-                {activeOrder.status === ORDER_STATUS.CONFIRMED && (
+                {can('orders.update') && activeOrder.status === ORDER_STATUS.CONFIRMED && (
                   <button
                     onClick={() => handleStatusChange(ORDER_STATUS.PROCESSING)}
                     disabled={updateStatusMutation.isPending}
@@ -430,7 +433,7 @@ export const AdminOrdersPage: React.FC = () => {
                   </button>
                 )}
 
-                {activeOrder.status === ORDER_STATUS.PROCESSING && (
+                {can('orders.update') && activeOrder.status === ORDER_STATUS.PROCESSING && (
                   <button
                     onClick={() => handleStatusChange(ORDER_STATUS.SHIPPED)}
                     disabled={updateStatusMutation.isPending}
@@ -441,7 +444,7 @@ export const AdminOrdersPage: React.FC = () => {
                   </button>
                 )}
 
-                {activeOrder.status === ORDER_STATUS.SHIPPED && (
+                {can('orders.update') && activeOrder.status === ORDER_STATUS.SHIPPED && (
                   <button
                     onClick={() => handleStatusChange(ORDER_STATUS.DELIVERED)}
                     disabled={updateStatusMutation.isPending}
@@ -451,7 +454,7 @@ export const AdminOrdersPage: React.FC = () => {
                   </button>
                 )}
 
-                {activeOrder.status !== ORDER_STATUS.DELIVERED &&
+                {can('orders.update') && activeOrder.status !== ORDER_STATUS.DELIVERED &&
                   activeOrder.status !== ORDER_STATUS.CANCELLED &&
                   activeOrder.status !== ORDER_STATUS.REJECTED && (
                     <button
@@ -469,6 +472,10 @@ export const AdminOrdersPage: React.FC = () => {
               </div>
             </div>
 
+            {can('tasks.manage')&&<section className="border-t py-3"><label>Assign reviewer <select className="border rounded p-2" defaultValue="" onChange={async e=>{if(!e.target.value)return;try{await fetchApi('/admin/tasks',{method:'POST',body:JSON.stringify({orderId:activeOrder.id,userId:e.target.value})});alert('Reviewer assigned.');}catch(err:any){alert(err.message);}}}>
+              <option value="">Choose reviewer</option>{reviewers?.map(r=><option key={r.id} value={r.id}>{r.name}</option>)}</select></label></section>}
+            {can('records.approve')&&<form className="border-t py-3 space-y-2" onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;const message=String(new FormData(form).get('message')||'');try{await fetchApi('/account/reports',{method:'POST',body:JSON.stringify({orderId:activeOrder.id,message})});form.reset();alert('Report submitted.');}catch(err:any){alert(err.message);}}}>
+              <label className="block">Operational report<textarea required minLength={3} maxLength={2000} name="message" className="block border rounded p-2 w-full"/></label><button className="bg-brand-maroon text-white rounded px-3 py-2">Submit report</button></form>}
             {/* Status History Timeline */}
             <div className="pt-4 border-t border-gray-200">
               <h4 className="font-serif font-bold text-xs uppercase tracking-wider text-gray-500 mb-3">
@@ -498,3 +505,4 @@ export const AdminOrdersPage: React.FC = () => {
     </div>
   );
 };
+

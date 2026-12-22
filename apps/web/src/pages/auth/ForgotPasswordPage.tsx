@@ -9,6 +9,7 @@ export const ForgotPasswordPage: React.FC = () => {
   const [email, setEmail] = useState('');
   const [isSubmitted, setIsSubmitted] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
+  const [error,setError]=useState('');
   const { whatsappNumber } = useStoreSettings();
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -56,7 +57,7 @@ export const ForgotPasswordPage: React.FC = () => {
               Need immediate assistance? You may also reach out directly to our boutique concierge:
             </p>
             <a
-              href={buildWhatsAppLink(whatsappNumber, `Hello Nool & Nila concierge, I need assistance recovering access to my account for ${email}.`)}
+              href={buildWhatsAppLink(whatsappNumber, `Hello Nool & Nila concierge, I need assistance recovering access to my account for my account.`)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-medium transition-colors"
@@ -73,7 +74,9 @@ export const ForgotPasswordPage: React.FC = () => {
           </div>
         </div>
       ) : (
+        
         <form onSubmit={handleSubmit} className="bg-white p-6 sm:p-8 rounded-xl border border-brand-beige space-y-4">
+          {error&&<p role="alert" className="text-red-700">{error}</p>}
           <div>
             <label className="block text-xs font-semibold text-gray-700 mb-1">
               Registered Email Address *
@@ -111,3 +114,4 @@ export const ForgotPasswordPage: React.FC = () => {
     </div>
   );
 };
+

@@ -1,115 +1,56 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
+import React, { createContext, useContext, useEffect, useState } from 'react';
+import { useQueryClient } from '@tanstack/react-query';
 import { UserDto, LoginInput, RegisterInput } from '@nool-and-nila/shared';
-import { fetchApi, setAuthToken, getSessionId } from '../lib/api';
+import { fetchApi, getAuthToken, clearLegacyToken } from '../lib/api';
 
 interface AuthContextType {
   user: UserDto | null;
   isLoading: boolean;
   isAdmin: boolean;
-  login: (input: LoginInput) => Promise<void>;
-  register: (input: RegisterInput) => Promise<void>;
-  logout: () => Promise<void>;
-  refreshUser: () => Promise<void>;
+  can: (permission:string)=>boolean;
+  login: (input:LoginInput & {remember?:boolean})=>Promise<UserDto>;
+  register: (input:RegisterInput)=>Promise<'email'|'manual'>;
+  logout: ()=>Promise<void>;
+  refreshUser: ()=>Promise<void>;
 }
-
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
-
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<UserDto | null>(null);
-  const [isLoading, setIsLoading] = useState(true);
-
-  const refreshUser = async () => {
+const AuthContext=createContext<AuthContextType | undefined>(undefined);
+export function AuthProvider({children}:{children:React.ReactNode}) {
+  const [user,setUser]=useState<UserDto|null>(null);
+  const [isLoading,setLoading]=useState(true);
+  const queryClient=useQueryClient();
+  const can=(p:string)=>!!user?.permissions?.includes(p);
+  const refreshUser=async()=>{
     try {
-      const res = await fetchApi<UserDto>('/auth/me');
-      if (res.success && res.data) {
-        setUser(res.data);
-      } else {
-        setUser(null);
+      if (getAuthToken()) {
+        try { await fetchApi('/auth/exchange',{method:'POST'}); }
+        finally { clearLegacyToken(); }
       }
-    } catch {
-      setUser(null);
-    } finally {
-      setIsLoading(false);
-    }
+      const result=await fetchApi<UserDto>('/auth/me');
+      setUser(result.data);
+    } catch { setUser(null); }
+    finally { setLoading(false); }
   };
-
-  useEffect(() => {
-    refreshUser();
-  }, []);
-
-  const login = async (input: LoginInput) => {
-    const res = await fetchApi<{ user: UserDto; token: string }>('/auth/login', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-    if (res.success && res.data) {
-      setAuthToken(res.data.token);
-      setUser(res.data.user);
-      try {
-        const guestSessionId = getSessionId();
-        await fetchApi('/cart/merge', {
-          method: 'POST',
-          body: JSON.stringify({ sessionId: guestSessionId }),
-        });
-      } catch {
-        // Non-blocking
-      }
-    }
+  useEffect(()=>{ void refreshUser(); },[]);
+  const login=async(input:LoginInput & {remember?:boolean})=>{
+    const result=await fetchApi<{user:UserDto}>('/auth/login',{method:'POST',body:JSON.stringify(input)});
+    queryClient.clear();
+    setUser(result.data.user);
+    try { await fetchApi('/cart/merge',{method:'POST',body:'{}'}); } catch { /* guest cart remains available */ }
+    return result.data.user;
   };
-
-  const register = async (input: RegisterInput) => {
-    const res = await fetchApi<{ user: UserDto; token: string }>('/auth/register', {
-      method: 'POST',
-      body: JSON.stringify(input),
-    });
-    if (res.success && res.data) {
-      setAuthToken(res.data.token);
-      setUser(res.data.user);
-      try {
-        const guestSessionId = getSessionId();
-        await fetchApi('/cart/merge', {
-          method: 'POST',
-          body: JSON.stringify({ sessionId: guestSessionId }),
-        });
-      } catch {
-        // Non-blocking
-      }
-    }
+  const register=async(input:RegisterInput)=>{
+    const result=await fetchApi<{verificationMode:'email'|'manual'}>('/auth/register',{method:'POST',body:JSON.stringify(input)});
+    return result.data.verificationMode;
   };
-
-  const logout = async () => {
-    try {
-      await fetchApi('/auth/logout', { method: 'POST' });
-    } catch {
-      // Ignore network errors on logout
-    }
-    setAuthToken(null);
-    setUser(null);
+  const logout=async()=>{
+    try { await fetchApi('/auth/logout',{method:'POST'}); }
+    finally { clearLegacyToken(); setUser(null); queryClient.clear(); }
   };
-
-  const isAdmin = user?.role === 'ADMIN';
-
-  return (
-    <AuthContext.Provider
-      value={{
-        user,
-        isLoading,
-        isAdmin,
-        login,
-        register,
-        logout,
-        refreshUser,
-      }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
-};
-
-export const useAuth = () => {
-  const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error('useAuth must be used within an AuthProvider');
-  }
+  const isAdmin=!!user?.permissions?.some(p=>['catalog.read','orders.read','records.approve','users.read','audit.read','settings.manage'].includes(p));
+  return <AuthContext.Provider value={{user,isLoading,isAdmin,can,login,register,logout,refreshUser}}>{children}</AuthContext.Provider>;
+}
+export function useAuth() {
+  const context=useContext(AuthContext);
+  if (!context) throw new Error('useAuth must be used inside AuthProvider');
   return context;
-};
+}

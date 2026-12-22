@@ -1,11 +1,15 @@
 import React from 'react';
+import {useQuery} from '@tanstack/react-query';
+import {fetchApi} from '../../lib/api';
 import { Link, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { User, Package, MapPin, Heart, ShieldCheck, LogOut } from 'lucide-react';
 
 export const AccountPage: React.FC = () => {
-  const { user, isAdmin, logout } = useAuth();
+  const { user, isAdmin, logout, isLoading } = useAuth();
 
+  const {data:summary}=useQuery({queryKey:['account-dashboard',user?.id],enabled:!!user,queryFn:async()=>(await fetchApi<any>('/account/dashboard')).data});
+  if (isLoading) return <p role="status">Loading account…</p>;
   if (!user) {
     return <Navigate to="/login" replace />;
   }
@@ -18,7 +22,7 @@ export const AccountPage: React.FC = () => {
           <h1 className="font-serif text-3xl font-bold text-brand-charcoal">{user.name}</h1>
           <p className="text-xs text-gray-500 mt-0.5">{user.email} • {user.phone || 'No phone added'}</p>
         </div>
-        <div className="flex space-x-2">
+        <div className="flex space-x-2"><Link className="underline text-sm" to="/account/settings">Account settings</Link>
           {isAdmin && (
             <Link
               to="/admin"
@@ -36,6 +40,9 @@ export const AccountPage: React.FC = () => {
         </div>
       </div>
 
+      <section className="grid grid-cols-2 sm:grid-cols-3 gap-3" aria-label="Account activity">
+        {[['orders','Order requests'],['saved','Saved sarees'],['unread','Unread notifications']].map(([key,label])=><div key={key} className="bg-white border border-brand-beige rounded-xl p-4"><p className="text-xs text-gray-600">{label}</p><strong className="text-2xl">{summary?.[key] ?? '—'}</strong></div>)}
+      </section>
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-6">
         <Link
           to="/account/orders"
@@ -70,3 +77,4 @@ export const AccountPage: React.FC = () => {
     </div>
   );
 };
+

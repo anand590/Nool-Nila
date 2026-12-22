@@ -1,176 +1,100 @@
-# Nool & Nila — Luxury Indian Saree Boutique Platform
+# Nool & Nila access and operations upgrade
 
-> *Threads of tradition. Woven for today.*
+## Scope and readiness
+This source package upgrades the existing React/Vite storefront and Cloudflare Worker/D1 application. It preserves the catalog, cart, wishlist, manual order workflow and visual identity. Production release requires the Cloudflare bindings and migrations described below. The older Express/Prisma checkout is outside the live Worker path and is not included.
 
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.x-blue.svg)](https://www.typescriptlang.org/)
-[![React](https://img.shields.io/badge/React-18.x-61dafb.svg)](https://reactjs.org/)
-[![Vite](https://img.shields.io/badge/Vite-5.x-646cff.svg)](https://vitejs.dev/)
-[![Tailwind CSS](https://img.shields.io/badge/Tailwind_CSS-3.x-38bdf8.svg)](https://tailwindcss.com/)
-[![Express](https://img.shields.io/badge/Express-5.x-green.svg)](https://expressjs.com/)
-[![Prisma](https://img.shields.io/badge/Prisma-6.x-2D3748.svg)](https://www.prisma.io/)
+## Architecture
+The Worker serves the Vite assets and same-origin API. D1 stores users, hashed opaque sessions, permissions, role memberships, tokens, audit events, notifications, orders and inventory. `access-policy.js` defines the system policy and `security.js` owns authentication and permission checks. `backend.js` handles store operations and resource ownership. `operations.js` loads settings and collection overrides. React uses server-returned permissions for navigation. All protected operations also enforce permissions on the server.
 
-A complete, production-grade e-commerce web platform for **Nool & Nila**, an artisanal Indian luxury saree boutique. Built with full-stack TypeScript, rich South Indian temple-luxury aesthetics, a persistent shopping bag, WhatsApp concierge integrations, a concurrency-safe manual order workflow, and an administrative dashboard for catalogue, order, and inventory management.
+## Local setup
+Use Node 24 or newer and npm. The automated SQLite test adapter uses Node's built-in SQLite module.
 
----
-
-## 1. Key Business Features
-
-- **Luxury Editorial Design System**: Tailored royal palette comprising Warm Ivory (`#F7F1E7`), Deep Maroon (`#702C3B`), Antique Gold (`#B89A62`), and Charcoal (`#292521`) with editorial typography (*Playfair Display* & *Plus Jakarta Sans*).
-- **Dynamic Database-Driven Catalogue**: Real database queries supporting search by weave/SKU, category filtering, fabric filtering, price range sliders, stock availability, and sorting.
-- **Persistent Shopping Bag**: Supports both anonymous guest sessions (via persistent session UUID) and seamless cart merging upon customer authentication.
-- **WhatsApp Concierge Integration**: Native click-to-chat links pre-filled with URL-encoded product details, SKU, price, and cart summaries for direct human styling assistance.
-- **Manual Order Request Workflow (Phase 1)**: In accordance with business requirements, online payment gateways are **explicitly deferred**. The platform creates authentic order requests in `PENDING_CONFIRMATION` status (`NOT_APPLICABLE` payment status), allowing the boutique team to verify handloom stock before providing offline payment instructions (NEFT/UPI/Bank Transfer). No fake payment gateways or simulated success screens exist.
-- **Comprehensive Admin Dashboard**:
-  - Real-time business metrics derived from database records.
-  - Saree listing management (creation, editing, categorization, imagery).
-  - Order request lifecycle management (`PENDING_CONFIRMATION` -> `CONFIRMED` -> `PROCESSING` -> `SHIPPED` -> `DELIVERED`).
-  - Courier tracking number recording and customer delivery notes.
-  - Transaction-safe inventory adjustment with mandatory audit reasons.
-  - Boutique settings and WhatsApp business configuration.
-
----
-
-## 2. Monorepo Structure
-
-```
-nool-and-nila/
-├── apps/
-│   ├── web/                     # Frontend client (React 18 + Vite + Tailwind CSS)
-│   │   ├── public/              # Brand icons, high-res editorial saree photography
-│   │   └── src/
-│   │       ├── components/      # AnnouncementBar, Header, Footer, CartDrawer, ProductCard
-│   │       ├── context/         # AuthContext, CartContext, WishlistContext
-│   │       ├── pages/           # Storefront, Shop, Product Details, Cart, Checkout, Admin
-│   │       └── styles/          # Tailwind styling tokens & editorial font setups
-│   └── api/                     # Backend API (Node.js + Express 5 + Prisma ORM)
-│       ├── prisma/              # Active schema (SQLite for local dev, PostgreSQL for prod)
-│       └── src/
-│           ├── config/          # Environment & database configuration
-│           ├── integrations/    # WhatsApp link builder, Cloudinary / local fallback upload
-│           ├── middleware/      # JWT authentication, role guards, error handling
-│           ├── modules/         # Auth, Products, Cart, Wishlist, Orders, Admin
-│           └── tests/           # Automated API integration test suite
-├── packages/
-│   └── shared/                  # Shared TypeScript types, Zod schemas, constants, helpers
-├── prisma/
-│   ├── schema.prisma            # Local development schema (SQLite)
-│   ├── schema.postgresql.prisma # Production managed schema (PostgreSQL)
-│   └── seed.ts                  # Comprehensive luxury catalogue seed script
-├── docs/                        # Complete system architecture and operations documentation
-│   ├── architecture.md          # Architecture overview, data model, security design
-│   ├── api.md                   # REST API endpoint specifications
-│   ├── deployment.md            # Cloud hosting & PostgreSQL migration guide
-│   └── operations.md            # Admin bootstrap, SOPs, backups, fulfillment flow
-├── .env.example                 # Environment variables template
-└── README.md                    # Project walkthrough & quickstart
-```
-
----
-
-## 3. Quickstart & Local Development
-
-### Prerequisites
-- Node.js 18+ (tested on Node v22.14.0)
-- npm 9+
-
-### 1. Install Dependencies
-```bash
+~~~sh
 npm install
-```
+npm run test
+npm run lint
+npm run build
+npm run typecheck
+npm run build:worker
+~~~
 
-### 2. Configure Environment Variables
-Copy `.env.example` to the required locations:
-```bash
-cp .env.example .env
-cp .env.example apps/api/.env
-```
+The Worker build uses Wrangler's dry run. Set up the local D1 database with the SQL files in the order below. The configuration points to the Nool & Nila Cloudflare database. All commands below use --local and affect only local state. Use a separate Wrangler configuration for any real environment.
 
-### 3. Build the Shared Package
-```bash
-npm run build --workspace=@nool-and-nila/shared
-```
+~~~sh
+npx wrangler d1 execute nool-nila-store --local --file=schema.sql
+npx wrangler d1 execute nool-nila-store --local --file=admin-migration.sql
+npx wrangler d1 execute nool-nila-store --local --file=catalog-migration.sql
+npx wrangler d1 execute nool-nila-store --local --file=inventory.sql
+npx wrangler d1 migrations apply nool-nila-store --local
+npm run dev
+~~~
 
-### 4. Initialize Database & Seed Catalogue
-```bash
-# Generate Prisma Client
-npm run prisma:generate --workspace=@nool-and-nila/api
+The initial SQL files are for a **new local database only**. Never run them against an existing production database. Email delivery needs a configured provider and a reachable PUBLIC_ORIGIN. Without it, registration awaits independent Super Admin verification. Password recovery by email remains unavailable until configured.
 
-# Push local development schema
-npm run prisma:push --workspace=@nool-and-nila/api
+## Existing database migration
+1. Review the actual schema and take a verified D1 backup/export. Test restoration in a separate environment. Check that existing `users`, `sessions`, `inventory`, `orders`, `media` and `product_overrides` match the Worker baseline.
+2. Prepare an environment-specific Wrangler configuration and test against a copy. Set its migrations directory to `migrations` if needed. Apply 0001 through 0004 once in order using Wrangler migrations. These are additive. Legacy ADMIN accounts become ADMIN, all other legacy accounts become USER. Existing sessions remain valid until expiry and can exchange for cookies.
+3. Configure email delivery and verify the public origin before enabling registration. Bootstrap a Super Admin as described below. Review existing admin accounts and rotate any previously shared credentials.
+4. Run the test checklist and obtain explicit approval before any deployment or remote migration. No remote commands were run for this package.
 
-# Seed sample categories, realistic luxury sarees, and accounts
-npm run seed --workspace=@nool-and-nila/api
-```
+Rollback is application-version rollback only after verifying schema compatibility. The additive tables and columns remain. For data recovery use the tested backup in a separate environment and plan a reviewed recovery. Automatic destructive down migrations are intentionally absent.
 
-### 5. Start Development Servers
-In separate terminal windows:
-```bash
-# Start Backend API (runs on http://localhost:5000)
-npm run dev --workspace=@nool-and-nila/api
+## Secure Super Admin bootstrap
+Register and verify an ordinary account first. Independently confirm its identity and active verified status. Generate SQL locally and review it before an authorized database operator runs it.
 
-# Start Frontend Storefront (runs on http://localhost:3000)
-npm run dev --workspace=@nool-and-nila/web
-```
+~~~sh
+node scripts/bootstrap-super-admin.js verified-owner@example.com
+~~~
 
----
+The generated statement only grants SUPER_ADMIN to an existing active verified account. It contains no password or secret. Legacy accounts lack a verification timestamp. Verify ownership through the organization's approved process before updating that timestamp through a separately reviewed administrative procedure. The final active Super Admin cannot be removed or suspended by the application.
 
-## 4. Default Seed Credentials
+## Environment
+Set `RESEND_API_KEY` as a Worker secret, `MAIL_FROM` to a verified sender and `PUBLIC_ORIGIN` to the exact HTTPS site origin. Email is delivered through Resend when configured. No keys or passwords belong in source control. D1 binding is `DB` and static asset binding is `ASSETS`. Keep local secret files outside version control. Review provider costs and data handling before enabling email.
 
-| Role | Email | Password | Access Level |
-|---|---|---|---|
-| **Store Administrator** | `admin@noolandnila.com` | `AdminPassword123!` | Full Admin Dashboard (`/admin`), Catalogue, Orders, Inventory |
-| **Boutique Customer** | `priya.sharma@example.com` | `Customer123!` | Storefront, Wishlist, Cart, Order History (`/account`) |
+## Authentication
+Passwords are SHA-256 prehashed and bcrypt hashed with cost 10. Legacy bcrypt and PBKDF2 hashes are upgraded after successful login. Registration creates a pending ordinary account. Verification and reset links contain random single-use tokens stored as hashes. Reset revokes all sessions. Access cookies are HttpOnly, SameSite=Lax, secure on HTTPS and expire after 15 minutes. Refresh cookies are HttpOnly, SameSite=Strict, scoped to the auth route and rotated on use. Remember me lasts up to 30 days; other sessions last up to 12 hours and use a browser-session cookie. Reuse revokes the user's sessions. Login attempts are rate limited per hashed connecting IP and window. Session revocation and permission changes are checked on subsequent requests.
 
-*Guest checkout without an account is also fully supported.*
+## Permissions
+The complete machine-readable matrix is in `access-policy.js`. Super Admin receives every permission. Admin manages boutique catalog, inventory, orders, categories, assignments and permitted accounts, and views analytics and exports. Staff sees catalog and assigned orders and can confirm or reject assigned requests. User has self-service access to their own account, cart, wishlist, requests and notifications. Guests use public catalog and guest cart flows. Custom roles may be created by holders of both roles.manage and permissions.manage. Grants must be within the actor's permission scope. Admin and Super Admin accounts are protected from ordinary administrators.
 
----
+## API
+All routes are under `/api/v1`. Responses generally contain `success` and `data`, or a safe error message. Mutations require a matching Origin in browser requests. Authentication routes include POST auth/register, login, refresh, logout, forgot-password, verify-email, reset-password, resend-verification, sessions/revoke and sessions/revoke-all; GET auth/me and auth/sessions. PATCH account/profile and GET/PATCH account/preferences manage the caller's data. GET notifications and POST notifications/read are scoped to the caller.
 
-## 5. Automated Tests & Quality Verification
+Administrative routes include GET/POST admin/users, GET/PATCH/DELETE admin/users/:id, PUT admin/users/:id/roles, POST admin/users/:id/sessions/revoke, GET admin/users/export, GET/POST admin/roles, PATCH admin/roles/:id, GET admin/permissions, GET admin/audit, GET admin/analytics and admin/reports/export, GET/POST admin/tasks, POST admin/notifications and GET/POST account/reports for assigned operational reports. Existing catalog, upload, orders, categories, inventory and settings routes retain their respective permission checks. Order review is restricted to assigned records for staff. Exports are audited.
 
-### Run the API Test Suite
-```bash
-npm run test --workspace=@nool-and-nila/api
-```
-All **14 automated integration tests** pass, verifying:
-- Health check endpoint
-- Product catalogue retrieval and query filtering
-- Add to cart with price recalculation
-- Stock limit enforcement (rejecting quantities exceeding stock)
-- Manual order request placement (generating unique `NN-YYYY-XXXX` reference)
-- Atomic stock reservation and decrementing
-- Admin authentication guard (rejecting unauthenticated requests with `401/403`)
-- Admin dashboard metrics calculation
-- Admin order confirmation workflow
-- Admin manual stock adjustments with audit logging
+## Database
+0001 adds account status, session lifecycle fields, roles, permissions, memberships, token hashes, refresh reuse detection, audit logs, notifications, preferences and order assignments. 0002 seeds the system policy and maps existing accounts. 0003 adds settings, collection overrides and inventory movements. 0004 adds operational reports. Foreign keys and indexes support ownership and audit lookups. Triggers protect the final active Super Admin. Existing order and product data is retained.
 
-### Browser Subagent E2E Verification
-Both customer and administrative user journeys were verified with automated browser agents:
-1. **Customer Flow**: Home -> Shop (filter by category) -> Product details -> Add to Bag (Cart Drawer) -> Checkout -> Placed manual order request.
-2. **Admin Flow**: Admin login -> Overview metrics -> Inspect customer order -> Confirm order -> Update inventory.
+## Dashboard and operations
+Workspace navigation is permission aware and responsive. The overview uses live order and stock counts, the analytics view uses database aggregates and date filters, and the account page provides profile, sessions and notifications. The access screens support user search, filtering, pagination, account updates, role assignments and permission editing. Notifications refresh periodically. Audit logs capture administrative and security actions without passwords or tokens.
 
----
+## Verification and limitations
+Eleven automated tests pass. The test suite exercises the Worker directly against an isolated SQLite adapter, including role boundaries, session rotation, CSRF, ownership, reset, notifications, audit and store operations. This is a D1 API approximation. Local Wrangler D1 migrations and HTTP smoke checks passed. Browser automation and staging D1 verification remain outstanding. Email delivery tests use a stub. No real email or production migration was verified. Two-factor authentication is not implemented. Notification delivery uses polling. Audit and token retention cleanup requires an operator-approved retention policy. Rate limiting is per IP and needs Cloudflare edge controls for distributed attacks. The storefront still loads the catalog and inventory on most store API calls. Large datasets require further query restructuring and load testing. The old admin dashboard remains available as source but the workspace route uses the new overview. Accessibility has not been independently audited against WCAG 2.2 AA.
 
-## 6. Production Deployment
+## Performance
+The baseline production entry JavaScript was 507,461 bytes. The final upgraded build has a 499,070-byte entry and separate lazy-loaded workspace and admin chunks. The workspace chunk is approximately 16,100 bytes. Total downloaded bytes depend on the routes visited. These are uncompressed build sizes, and the upgraded total is larger. No production latency improvement has been measured. Dashboard counts now use SQL aggregates and bounded recent-order queries. Authentication endpoints bypass the full catalog scan.
 
-The project is architected for zero-friction cloud deployment:
-- **Managed PostgreSQL**: Supabase, Neon, or AWS RDS using `prisma/schema.postgresql.prisma`.
-- **Backend API**: Render, Railway, or Fly.io with Docker or native Node.js.
-- **Frontend SPA**: Vercel, Netlify, or Cloudflare Pages.
-- **Image CDN**: Cloudinary with automatic fallback to local disk uploads.
+## File inventory
+New modules include access-policy.js, security.js, operations.js, migrations/0001_access.sql through 0004_reports.sql, scripts/seed-policy.js, scripts/bootstrap-super-admin.js, scripts/check-source.js, tests/, WorkspacePages.tsx, AccountSettings.tsx and TokenPage.tsx. Updated files include worker.js, backend.js, package.json, wrangler.jsonc, shared user types, the API client, auth context, routing, admin layout, product/order screens, and login, registration, recovery and account screens. The implementation plan is in docs/implementation-plan.md.
 
-For step-by-step instructions, see [`docs/deployment.md`](./docs/deployment.md).
 
----
+## Verification results
+- Eleven Node test cases passed, including role boundaries, ownership, CSRF, token rotation, invitations, recovery, migration preservation and store operations.
+- TypeScript, JavaScript syntax lint, Vite production build and Wrangler dry run passed.
+- Local D1 migrations 0001–0004 applied successfully. Local HTTP smoke checks returned 200 for storefront, health and catalog, and 401 for protected routes and invalid login.
+- npm audit reported zero known vulnerabilities across installed production and development dependencies at verification time.
+- Browser accessibility, mobile rendering and live email delivery require independent verification. The lint command checks JavaScript syntax; TypeScript checks the frontend.
+- No production latency benchmark was run. The baseline entry was 507,461 bytes. The final entry was approximately 499 KB, with additional lazy chunks. Total build output grew.
 
-## 7. Documentation Index
+## Release gate
+This is a candidate for staging review. Before production, validate the real schema and legacy session compatibility, rehearse migration and recovery, test the email provider and all role workflows in a browser, measure bcrypt CPU usage under the chosen Workers plan, and review data retention and abuse controls. Production deployment and remote migrations require separate approval.
 
-- [Architecture Design & Security Model](./docs/architecture.md)
-- [REST API Specifications](./docs/api.md)
-- [Production Cloud Deployment Guide](./docs/deployment.md)
-- [Operations, Order Fulfillment SOP & Backups](./docs/operations.md)
+## Reference
+See docs/role-permission-matrix.md for the complete system policy, docs/file-inventory.md for changed files, and docs/implementation-plan.md for the phased plan. The system uses periodic notification polling. User-selectable widgets currently control overview cards, and analytics supports date filtering and CSV export. Browser accessibility certification, two-factor authentication and distributed rate limiting remain future work. Analytics includes registration-role, order-category and order-status filters.
 
----
+See docs/implementation-report.md and docs/architecture-and-api.md for the detailed handoff.
 
-## 8. License
 
-Private & Proprietary — Developed for **Nool & Nila**. All rights reserved.
+## Production email configuration
+Set RESEND_API_KEY as a Cloudflare secret and MAIL_FROM as a verified sender variable. PUBLIC_ORIGIN must match the deployed HTTPS origin. Until configured, new registrations require independent Super Admin attestation and email password recovery is unavailable. Super Admins can change their password under Account settings.
+

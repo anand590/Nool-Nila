@@ -1,3 +1,4 @@
+import {useAuth} from '../../context/AuthContext';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -21,6 +22,7 @@ import {
 } from 'lucide-react';
 
 export const AdminProductsPage: React.FC = () => {
+  const {can}=useAuth();
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
@@ -134,29 +136,53 @@ export const AdminProductsPage: React.FC = () => {
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    const input = e.target;
 
     try {
       setIsUploading(true);
-      const formData = new FormData();
-      formData.append('image', file);
+      setFormError(null);
+      if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+        throw new Error('Choose a JPEG, PNG or WebP photograph.');
+      }
+      if (file.size > 30 * 1024 * 1024) throw new Error('Choose an image smaller than 30 MB.');
+      const bitmap = await createImageBitmap(file);
+      let image: Blob | null = null;
+      try {
+        let scale = Math.min(1, 1800 / Math.max(bitmap.width, bitmap.height));
+        const canvas = document.createElement('canvas');
+        for (let attempt = 0; attempt < 8; attempt++) {
+          canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+          canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+          const ctx = canvas.getContext('2d');
+          if (!ctx) throw new Error('Could not process this photograph.');
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', 0.86 - attempt * 0.045));
+          if (image && image.size <= 1800000) break;
+          scale *= 0.8;
+        }
+      } finally {
+        bitmap.close();
+      }
+      if (!image || image.size > 1800000) throw new Error('Could not resize the photograph. Try a smaller image.');
 
       const token = getAuthToken();
       const res = await fetch('/api/v1/admin/upload', {
         method: 'POST',
-        headers: token ? { Authorization: `Bearer ${token}` } : {},
-        body: formData,
+        headers: { 'Content-Type': image.type, ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+        body: image,
         credentials: 'include',
       });
-      const data = await res.json();
+      const data = await res.json().catch(() => ({ message: res.status === 413 ? 'Image is too large.' : 'Upload failed. Please try again.' }));
       if (data.success && data.data?.url) {
         setImageUrl(data.data.url);
       } else {
-        alert(data.message || 'Image upload failed');
+        throw new Error(data.message || 'Image upload failed');
       }
     } catch (err: any) {
-      alert(err.message || 'Upload error');
+      setFormError(err.message || 'Upload error');
     } finally {
       setIsUploading(false);
+      input.value = '';
     }
   };
 
@@ -245,7 +271,7 @@ export const AdminProductsPage: React.FC = () => {
           </p>
         </div>
 
-        <button
+        {can('catalog.write') && (        <button
           onClick={() => {
             resetForm();
             if (categories && categories.length > 0) setCategoryId(categories[0].id);
@@ -255,7 +281,7 @@ export const AdminProductsPage: React.FC = () => {
         >
           <Plus className="w-4 h-4" />
           <span>Add New Saree</span>
-        </button>
+        </button>)}
       </div>
 
       {/* Search Input */}
@@ -333,7 +359,7 @@ export const AdminProductsPage: React.FC = () => {
                           {p.isActive ? 'Active' : 'Archived'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-right space-x-2">
+                      <td className="px-6 py-4 text-right space-x-2">{can('catalog.write') && <>
                         <button
                           onClick={() => handleOpenEdit(p)}
                           className="p-1 text-gray-500 hover:text-brand-maroon transition-colors"
@@ -348,7 +374,7 @@ export const AdminProductsPage: React.FC = () => {
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
-                      </td>
+                      </>}</td>
                     </tr>
                   );
                 })
@@ -556,7 +582,7 @@ export const AdminProductsPage: React.FC = () => {
                   <label className="px-3 py-2 bg-gray-100 hover:bg-gray-200 border rounded cursor-pointer flex items-center space-x-1 font-semibold text-gray-700">
                     <UploadCloud className="w-4 h-4" />
                     <span>{isUploading ? 'Uploading...' : 'Upload'}</span>
-                    <input type="file" accept="image/*" onChange={handleFileUpload} className="hidden" />
+                    <input type="file" accept="image/jpeg,image/png,image/webp" disabled={isUploading} onChange={handleFileUpload} className="hidden" />
                   </label>
                 </div>
                 {imageUrl && (
@@ -635,3 +661,4 @@ export const AdminProductsPage: React.FC = () => {
     </div>
   );
 };
+

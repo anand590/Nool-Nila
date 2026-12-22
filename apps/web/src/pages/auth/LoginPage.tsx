@@ -4,7 +4,7 @@ import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { LoginSchema, LoginInput } from '@nool-and-nila/shared';
 import { useAuth } from '../../context/AuthContext';
-import { Lock, Mail, ArrowRight, ShieldCheck, User } from 'lucide-react';
+import { Lock, Mail, ArrowRight, Eye, EyeOff } from 'lucide-react';
 
 export const LoginPage: React.FC = () => {
   const { login } = useAuth();
@@ -12,8 +12,11 @@ export const LoginPage: React.FC = () => {
   const location = useLocation();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [remember,setRemember] = useState(false);
+  const [visible,setVisible] = useState(false);
 
-  const rawFrom = (location.state as any)?.from?.pathname || '/';
+  const source=(location.state as any)?.from;
+  const rawFrom = (typeof source==='string'?source:source?.pathname) || '/';
   const from =
     typeof rawFrom === 'string' &&
     rawFrom.startsWith('/') &&
@@ -35,23 +38,14 @@ export const LoginPage: React.FC = () => {
     try {
       setIsSubmitting(true);
       setErrorMessage(null);
-      await login(data);
-      navigate(from, { replace: true });
+      const user=await login({...data,remember});
+      const staff=user.permissions?.some(p=>['catalog.read','orders.read','records.approve','users.read','audit.read'].includes(p));
+      navigate(from==='/' ? (staff?'/admin':'/account') : from, { replace: true });
     } catch (err: any) {
       setErrorMessage(err.message || 'Invalid email or password');
     } finally {
       setIsSubmitting(false);
     }
-  };
-
-  const handleFillDemoAdmin = () => {
-    setValue('email', 'admin@noolandnila.com');
-    setValue('password', 'AdminPassword123!');
-  };
-
-  const handleFillDemoCustomer = () => {
-    setValue('email', 'priya.sharma@example.com');
-    setValue('password', 'Customer123!');
   };
 
   return (
@@ -70,35 +64,12 @@ export const LoginPage: React.FC = () => {
         </p>
       </div>
 
+      {(location.state as any)?.notice && <p role="status" className="text-sm text-brand-maroon">{(location.state as any).notice}</p>}
       {errorMessage && (
         <div className="p-3.5 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">
           {errorMessage}
         </div>
       )}
-
-      {/* Demo Credentials Helper Pill */}
-      <div className="bg-brand-ivory p-3.5 rounded-lg border border-brand-beige text-xs space-y-2">
-        <p className="font-bold text-brand-charcoal text-[11px] uppercase tracking-wider flex items-center space-x-1">
-          <ShieldCheck className="w-3.5 h-3.5 text-brand-gold" />
-          <span>Quick Demo Logins</span>
-        </p>
-        <div className="flex gap-2">
-          <button
-            type="button"
-            onClick={handleFillDemoAdmin}
-            className="flex-1 py-1 px-2.5 bg-brand-maroon/10 hover:bg-brand-maroon/20 text-brand-maroon font-semibold rounded text-[11px] transition-colors"
-          >
-            Fill Admin Demo
-          </button>
-          <button
-            type="button"
-            onClick={handleFillDemoCustomer}
-            className="flex-1 py-1 px-2.5 bg-brand-charcoal/10 hover:bg-brand-charcoal/20 text-brand-charcoal font-semibold rounded text-[11px] transition-colors"
-          >
-            Fill Customer Demo
-          </button>
-        </div>
-      </div>
 
       <form onSubmit={handleSubmit(onSubmit)} className="bg-white p-6 sm:p-8 rounded-xl border border-brand-beige shadow-sm space-y-4">
         <div>
@@ -127,19 +98,17 @@ export const LoginPage: React.FC = () => {
             </Link>
           </div>
           <div className="relative">
-            <input
-              type="password"
-              {...register('password')}
-              placeholder="••••••••"
-              className="w-full pl-9 pr-3.5 py-2.5 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-brand-maroon focus:outline-none"
-            />
+            <input type={visible?'text':'password'} {...register('password')} placeholder="Password"
+              className="w-full pl-9 pr-10 py-2.5 border border-gray-300 rounded text-xs focus:ring-1 focus:ring-brand-maroon" />
             <Lock className="w-4 h-4 text-gray-400 absolute left-3 top-3" />
+            <button type="button" aria-label={visible?'Hide password':'Show password'} onClick={()=>setVisible(!visible)} className="absolute right-3 top-3">{visible?<EyeOff size={16}/>:<Eye size={16}/>}</button>
           </div>
           {errors.password && (
             <p className="text-[11px] text-red-600 mt-1">{errors.password.message}</p>
           )}
         </div>
 
+        <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember me for 30 days</label>
         <div className="pt-2">
           <button
             type="submit"
@@ -152,6 +121,7 @@ export const LoginPage: React.FC = () => {
         </div>
       </form>
 
+      <p className="text-center text-xs"><Link className="underline" to="/resend-verification">Resend verification email</Link></p>
       <p className="text-center text-xs text-gray-500">
         New to Nool & Nila?{' '}
         <Link to="/register" className="font-semibold text-brand-maroon hover:underline">
@@ -161,3 +131,4 @@ export const LoginPage: React.FC = () => {
     </div>
   );
 };
+
