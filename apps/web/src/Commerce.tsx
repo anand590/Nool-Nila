@@ -5,6 +5,7 @@ import { fetchApi } from "./lib/api";
 import { formatInr as money } from "@nool-and-nila/shared";
 import { useAuth } from "./context/AuthContext";
 import "./commerce.css";
+import { Bill } from "./Bill";
 export const post = async (path: string, body: any) =>
   (await fetchApi(path, { method: "POST", body: JSON.stringify(body) })).data;
 export function useData(path: string, enabled = true) {
@@ -31,6 +32,22 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
     [kind, setKind] = useState("Return"),
     [msg, setMsg] = useState(""),
     [busy, setBusy] = useState(false);
+  const paymentBlock = React.useRef<HTMLDivElement>(null);
+  const focused = React.useRef("");
+  React.useLayoutEffect(() => {
+    if (
+      !admin &&
+      paymentBlock.current &&
+      focused.current !== id &&
+      location.pathname.startsWith("/orders/confirmation/")
+    ) {
+      focused.current = id;
+      paymentBlock.current.scrollIntoView({
+        block: "center",
+        behavior: "instant",
+      });
+    }
+  }, [o, id, admin]);
   if (error) return <p role="alert">{error.message}</p>;
   if (!o) return <p>Retrieving order…</p>;
   const send = async (action: string, state?: string) => {
@@ -111,12 +128,14 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
             )}
             {!admin && !o.reference && (
               <>
-                <QRCodeSVG
-                  className="mx-auto"
-                  value={qr}
-                  size={212}
-                  marginSize={4}
-                />
+                <div ref={paymentBlock}>
+                  <QRCodeSVG
+                    className="mx-auto"
+                    value={qr}
+                    size={212}
+                    marginSize={4}
+                  />
+                </div>
                 <p>
                   Scan with Google Pay. Check the payee and amount before
                   approving. Never share your PIN.
@@ -222,50 +241,7 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
           )
         )}
         {msg && <p role="status">{msg}</p>}
-        <button
-          className="secondary"
-          onClick={() => {
-            const sheet = document.getElementById("invoice-" + o.id);
-            if (sheet) {
-              document.body
-                .appendChild(sheet.cloneNode(true) as HTMLElement)
-                .classList.add("print-copy");
-              try {
-                window.print();
-              } finally {
-                document.querySelector(".print-copy")?.remove();
-              }
-            }
-          }}
-        >
-          {paid ? "Invoice" : "Order summary"} · Print / Save PDF
-        </button>
-        <div hidden id={"invoice-" + o.id}>
-          <h1>Nool &amp; Nila · {paid ? "Invoice" : "Order summary"}</h1>
-          <p>
-            {o.orderNumber} · {o.createdAt.slice(0, 10)} · {o.status}
-          </p>
-          <p>
-            {o.customerName} · {o.shippingStreet}, {o.shippingCity},{" "}
-            {o.shippingState} {o.shippingPostalCode}
-          </p>
-          <hr />
-          {o.items.map((i: any) => (
-            <p key={i.id}>
-              {i.productName} · {i.productSku} × {i.quantity} ·{" "}
-              {money(i.totalPaise)}
-            </p>
-          ))}
-          <hr />
-          <p>
-            Shipping {money(o.shippingFeePaise)} · Discount{" "}
-            {money(o.discountPaise)}
-          </p>
-          <strong>
-            Total {money(o.totalPaise)} ·{" "}
-            {paid ? "Paid by GPay" : "Payment unverified"}
-          </strong>
-        </div>
+        <Bill order={o} />
       </div>
     </section>
   );
