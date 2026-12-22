@@ -1,9 +1,9 @@
 {
-  "name": "nool-nila-preview",
+  "name": "nool-nila",
   "main": "worker.js",
   "compatibility_date": "2026-12-21",
   "vars": {
-    "PUBLIC_ORIGIN": "https://nool-nila-preview.anandarraman1999.workers.dev"
+    "PUBLIC_ORIGIN": "https://nool-nila.anandarraman1999.workers.dev"
   },
   "d1_databases": [
     {
@@ -20,5 +20,6 @@
       "/api/*",
       "/media/*"
     ]
-  }
+  },
+  "workers_dev": true
 }
