@@ -1,3 +1,4 @@
+import {Discover} from '../Discover';
 import React from 'react';
 import { Routes, Route, Outlet } from 'react-router-dom';
 import { AnnouncementBar } from '../components/layout/AnnouncementBar';
@@ -46,6 +47,7 @@ const AdminProductsPage=React.lazy(()=>import('../pages/admin/AdminProductsPage'
 const AdminOrdersPage=React.lazy(()=>import('../pages/admin/AdminOrdersPage').then(m=>({default:m.AdminOrdersPage})));
 const AdminInventoryPage=React.lazy(()=>import('../pages/admin/AdminInventoryPage').then(m=>({default:m.AdminInventoryPage})));
 const AdminCategoriesPage=React.lazy(()=>import('../pages/admin/AdminCategoriesPage').then(m=>({default:m.AdminCategoriesPage})));
+const Business=React.lazy(()=>import('../pages/admin/Business'));
 const AdminSettingsPage=React.lazy(()=>import('../pages/admin/AdminSettingsPage').then(m=>({default:m.AdminSettingsPage})));
 
 // Storefront Shell with Announcement, Header, Footer, and WhatsApp Widget
@@ -53,7 +55,7 @@ const StorefrontLayout: React.FC = () => {
   return (
     <div className="min-h-screen flex flex-col bg-brand-ivory text-brand-charcoal">
       <AnnouncementBar />
-      <Header />
+      <Header /><Discover/>
       <main className="flex-1">
         <Outlet />
       </main>
@@ -114,7 +116,7 @@ export const App: React.FC = () => {
         <Route path="orders" element={<AdminOrdersPage />} />
         <Route path="inventory" element={<AdminInventoryPage />} />
         <Route path="categories" element={<AdminCategoriesPage />} />
-        <Route path="settings" element={<AdminSettingsPage />} />
+        <Route path="business" element={<Business/>}/><Route path="settings" element={<AdminSettingsPage />} />
       </Route>
     </Routes></React.Suspense>
   );

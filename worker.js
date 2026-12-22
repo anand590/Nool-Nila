@@ -12,6 +12,23 @@ const missing = () => Response.json({ success: false, message: 'Not found' }, { 
 const application = {
   async fetch(request, env) {
     const url = new URL(request.url);
+    if(/^\/media\/clip\/[a-f0-9-]{36}$/.test(url.pathname)&&['GET','HEAD'].includes(request.method)){
+      const clipId=url.pathname.slice(12);
+      const parts=[];
+      for(let part=0;part<8;part++){
+        const row=await env.DB.prepare('SELECT data FROM shop_clips WHERE id=? AND part=?').bind(clipId,part).first();
+        if(!row)break;parts.push(row.data instanceof ArrayBuffer?row.data:Uint8Array.from(row.data));
+      }
+      if(!parts.length)return missing();
+      const clip=new Blob(parts);
+      const headers={'Content-Type':'video/mp4','Cache-Control':'public,max-age=31536000,immutable','Accept-Ranges':'bytes'};
+      const range=request.headers.get('range')?.match(/^bytes=(\d+)-(\d*)$/);
+      const start=range?Number(range[1]):0,end=range?.[2]?Math.min(clip.size-1,Number(range[2])):clip.size-1;
+      if(start>end)return new Response(null,{status:416,headers:{'Content-Range':'bytes */'+clip.size}});
+      if(range)headers['Content-Range']='bytes '+start+'-'+end+'/'+clip.size;
+      headers['Content-Length']=String(end-start+1);
+      return new Response(request.method==='HEAD'?null:clip.slice(start,end+1),{headers,status:range?206:200});
+    }
     if (url.pathname.startsWith('/media/')) {
       const id = url.pathname.slice(7);
       if (!/^[a-f0-9-]{36}$/.test(id) || !['GET','HEAD'].includes(request.method)) return new Response(null,{status:404});
@@ -41,7 +58,7 @@ const application = {
     for (const row of overrides) merged.set(row.id,JSON.parse(row.payload));
     const allProducts = [...merged.values()].map(p => ({...p,stockQuantity:stock.get(p.id) ?? 0}));
     const products = allProducts.filter(p=>p.isActive);
-    if (/^(auth|cart|wishlist|orders|admin)(\/|$)/.test(path)) {
+    if (/^(auth|cart|wishlist|orders|admin|shop)(\/|$)/.test(path)) {
       return handle(request, env, path, products, allProducts, currentCategories, currentSettings);
     }
     if (request.method !== 'GET') return missing();
@@ -57,7 +74,7 @@ const application = {
     if (path === 'products/new-arrivals') return ok(products.filter(p => p.isNewArrival).slice(0, 8));
     if (path.startsWith('products/')) {
       const p = products.find(x => x.slug === decodeURIComponent(path.slice(9)));
-      return p ? ok({ product: p, relatedProducts: products.filter(x => x.id !== p.id && x.categoryId === p.categoryId).slice(0, 4) }) : missing();
+      return p ? ok({ product: {...p,colours:p.colourGroup?products.filter(i=>i.colourGroup===p.colourGroup).map(({color,slug})=>({color,slug})):[]}, relatedProducts: products.filter(x => x.id !== p.id && x.categoryId === p.categoryId).slice(0, 4) }) : missing();
     }
     if (path === 'products') {
       const q = url.searchParams;
@@ -91,7 +108,7 @@ export default {
     headers.set('X-Frame-Options','DENY');
     headers.set('Referrer-Policy','strict-origin-when-cross-origin');
     headers.set('Permissions-Policy','camera=(), microphone=(), geolocation=()');
-    headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
+    headers.set('Content-Security-Policy',"default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: blob: https:; media-src 'self' blob: https:; connect-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'");
     if(new URL(request.url).protocol==='https:') headers.set('Strict-Transport-Security','max-age=31536000');
     return new Response(response.body,{status:response.status,statusText:response.statusText,headers});
   }

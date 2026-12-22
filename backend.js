@@ -1,3 +1,4 @@
+import {config,discount,shop} from './shop.js';
 import { principal, requirePermission, checkOrigin, recordAudit, notify } from './security.js';
 import { hasPermission } from './access-policy.js';
 const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -16,6 +17,17 @@ export async function handle(request, env, path, products, allProducts, categori
     const guest = request.headers.get("x-session-id") || "";
     const validGuest = /^[0-9a-f-]{36}$/i.test(guest);
     const owner = user ? "u:"+user.id : validGuest ? "g:"+guest : null;
+    if(path==='admin/clip'&&method==='POST'){
+      requirePermission(user,'catalog.write');
+      const size=Number(request.headers.get('content-length'));
+      if(!Number.isInteger(size)||size<16||size>8000000||request.headers.get('content-type')!=='video/mp4')fail('Choose an MP4 up to 8 MB.');
+      const data=await request.arrayBuffer();
+      if(data.byteLength!==size||new TextDecoder().decode(data.slice(4,8))!=='ftyp')fail('Invalid MP4.');
+      const id=uuid(),parts=[];
+      for(let offset=0;offset<size;offset+=1000000)parts.push(stmt('INSERT INTO shop_clips VALUES(?,?,?)',id,parts.length,data.slice(offset,offset+1000000)));
+      await db.batch(parts);await recordAudit(db,user,'catalog.video','clip',id,{size});
+      return ok({url:'/media/clip/'+id});
+    }
     if (path === 'admin/upload' && method === 'POST') {
       requirePermission(user,'catalog.write');
       const limit = 2 * 1024 * 1024;
@@ -57,6 +69,7 @@ export async function handle(request, env, path, products, allProducts, categori
       try { body = text ? JSON.parse(text) : {}; } catch { fail('Invalid JSON'); }
       if (!body || typeof body !== 'object' || Array.isArray(body)) fail('Invalid request');
     }
+    if(path.startsWith('shop/'))return ok(await shop({db,path,user,body,owner,method,request,products,allProducts,env}));
     if (path.startsWith('admin/')) {
       const reviewing = path.startsWith('admin/orders') && !hasPermission(user,method==='GET'?'orders.read':'orders.update') && hasPermission(user,'records.approve');
       if (reviewing) requirePermission(user,'records.approve');
@@ -109,10 +122,16 @@ export async function handle(request, env, path, products, allProducts, categori
         const order = JSON.parse(row.payload);
         const allowed = { PENDING_CONFIRMATION:['CONFIRMED','REJECTED','CANCELLED'], CONFIRMED:['PROCESSING','CANCELLED'],
           PROCESSING:['SHIPPED','CANCELLED'], SHIPPED:['DELIVERED'], DELIVERED:[], CANCELLED:[], REJECTED:[] };
+        if(order.gpay && ['PROCESSING','SHIPPED','DELIVERED'].includes(body.status) && order.paymentStatus!=='PAID')fail('Verify the GPay transaction before processing.');
         if (!allowed[order.status]?.includes(body.status)) fail('Invalid order status transition.');
         const now = new Date().toISOString();
         order.status=body.status; order.updatedAt=now;
         if (typeof (body.trackingCarrier ?? body.carrierName) === 'string') order.trackingCarrier=(body.trackingCarrier ?? body.carrierName).slice(0,100);
+        if(body.trackingUrl){
+           let link;try{link=new URL(body.trackingUrl)}catch{fail('Invalid courier URL');}
+           if(link.protocol!=='https:'||!/(^|\.)(bluedart\.com|delhivery\.com|indiapost\.gov\.in|dtdc\.in|dtdc\.com|shiprocket\.in)$/.test(link.hostname))fail('Use the courier’s official HTTPS tracking link.');
+           order.trackingUrl=link.href;
+        }
         if (typeof (body.trackingNumber ?? body.trackingNo) === 'string') order.trackingNumber=(body.trackingNumber ?? body.trackingNo).slice(0,100);
         order.statusHistory.unshift({ id:uuid(), status:body.status, createdAt:now, createdByName:user.name,
           notes:typeof body.notes==='string' ? body.notes.slice(0,500) : null });
@@ -120,6 +139,17 @@ export async function handle(request, env, path, products, allProducts, categori
         if (!result.meta.changes) fail('Order changed. Refresh and try again.',409);
         await recordAudit(db,user,'order.status','order',match[1],{status:body.status});
         if(order.userId) await notify(db,order.userId,'request','Order '+order.orderNumber+' is now '+body.status+'.');
+        if(order.whatsappOptIn && env.WA_TOKEN && env.WA_PHONE_ID && env.WA_TEMPLATE && /^v\d+\.\d+$/.test(env.WA_VERSION)){
+          let delivered=false;
+          try{
+            const result=await fetch('https://graph.facebook.com/'+env.WA_VERSION+'/'+encodeURIComponent(env.WA_PHONE_ID)+'/messages',{
+              method:'POST',headers:{Authorization:'Bearer '+env.WA_TOKEN,'Content-Type':'application/json'},signal:AbortSignal.timeout(5000),
+              body:JSON.stringify({messaging_product:'whatsapp',to:'91'+order.customerPhone,type:'template',template:{name:env.WA_TEMPLATE,language:{code:env.WA_LANGUAGE||'en'},components:[{type:'body',parameters:[order.orderNumber,order.status].map(text=>({type:'text',text}))}]}})
+            });
+            delivered=result.ok;
+          }catch{}
+          await recordAudit(db,user,delivered?'whatsapp.accepted':'whatsapp.failed','order',order.id);
+        }
         return ok(order);
       }
       if (path === 'admin/categories' && method === 'GET') {
@@ -168,7 +198,8 @@ export async function handle(request, env, path, products, allProducts, categori
         return ok(c);
       }      if (path === 'admin/products' && method === 'GET') {
         const q=new URL(request.url).searchParams, search=(q.get('search') || '').toLowerCase();
-        const list=allProducts.filter(p=>p.isActive && [p.name,p.sku,p.fabric].join(' ').toLowerCase().includes(search));
+        const view=q.get('view')||'live';
+        const list=allProducts.filter(p=>(view==='live'?p.isActive:!p.isActive&&(p.stage||'archive')===view) && [p.name,p.sku,p.fabric,p.slug].join(' ').toLowerCase().includes(search));
         const page=Math.max(1,Number(q.get('page')) || 1), limit=Math.min(100,Math.max(1,Number(q.get('limit')) || 20));
         return ok({items:list.slice((page-1)*limit,page*limit),total:list.length,page,limit,totalPages:Math.ceil(list.length/limit)});
       }
@@ -177,7 +208,7 @@ export async function handle(request, env, path, products, allProducts, categori
         const existing=productMatch ? allProducts.find(p=>p.id===productMatch[1]) : null;
         if (productMatch && !existing) fail('Saree not found.',404);
         if (method === 'DELETE') {
-          const p={...existing,isActive:false,updatedAt:new Date().toISOString()};
+          const p={...existing,stage:'archive',isActive:false,updatedAt:new Date().toISOString()};
           await run('INSERT INTO product_overrides(id,slug,sku,payload) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,sku=excluded.sku,payload=excluded.payload',p.id,p.slug,p.sku,JSON.stringify(p));
           await recordAudit(db,user,'catalog.archive','product',p.id);
           return ok(p);
@@ -196,20 +227,25 @@ export async function handle(request, env, path, products, allProducts, categori
         const image=body.images?.[0]?.url;
         if (typeof image!=='string' || !(/^(\/media\/[a-f0-9-]{36}|\/images\/[a-zA-Z0-9_./-]+|https:\/\/[^\s]+)$/.test(image))) fail('Provide a valid photograph URL.');
         const now=new Date().toISOString(), id=existing?.id || uuid();
+        const options=await config(db);
+        if(existing&&body.previousStock!==undefined&&body.previousStock!==existing.stockQuantity)fail('Stock changed since you opened this saree. Reopen it to avoid overwriting stock.',409);
+        const stage=['draft','review'].includes(body.stage)?body.stage:body.isActive===false?'draft':options.approval&&!hasPermission(user,'records.approve')?'review':'live';
+        if(!Array.isArray(body.images)||body.images.length>10||body.images.some(i=>typeof i?.url!=='string'||i.url.length>600||! /^(\/media\/[a-f0-9-]{36}|\/images\/[a-zA-Z0-9_./-]+|https:\/\/[^\s]+)$/.test(i.url)))fail('Check gallery URLs.');
+        if(body.video && !/^(https:\/\/[^\s]{1,500}|\/media\/clip\/[a-f0-9-]{36})$/.test(body.video))fail('Use a secure video URL.');
         const p={...existing,id,name,slug,sku,categoryId:category.id,category:{id:category.id,name:category.name,slug:category.slug},
           fabric:body.fabric,weave:body.weave,zariType:body.zariType,color:body.color,colorHex:body.colorHex || null,
           description:body.description,washCare:body.washCare,occasion:body.occasion,pricePaise:body.pricePaise,
-          mrpPaise:body.mrpPaise ?? null,stockQuantity:body.stockQuantity,lengthMeters:5.5,blouseIncluded:true,
+          mrpPaise:body.mrpPaise ?? null,stockQuantity:body.stockQuantity,lengthMeters:existing?.lengthMeters??5.5,blouseIncluded:existing?.blouseIncluded??true,
           blouseDetails:body.blouseDetails || null,isFeatured:!!body.isFeatured,isNewArrival:!!body.isNewArrival,
-          isActive:body.isActive!==false,createdAt:existing?.createdAt || now,updatedAt:now,
-          images:[{id:uuid(),productId:id,url:image,altText:name,displayOrder:0,createdAt:now}],variants:existing?.variants || []};
+          stage,isActive:stage==='live',video:body.video||'',colourGroup:typeof body.colourGroup==='string'?body.colourGroup.trim().slice(0,80):'',createdAt:existing?.createdAt || now,updatedAt:now,
+          images:body.images.map((i,index)=>({id:uuid(),productId:id,url:i.url,altText:String(i.altText||name).slice(0,180),displayOrder:index,createdAt:now})),variants:existing?.variants || []};
         try {
           await db.batch([
             stmt('INSERT INTO inventory(product_id,stock) VALUES(?,?) ON CONFLICT(product_id) DO UPDATE SET stock=excluded.stock',id,p.stockQuantity),
             stmt('INSERT INTO product_overrides(id,slug,sku,payload) VALUES(?,?,?,?) ON CONFLICT(id) DO UPDATE SET slug=excluded.slug,sku=excluded.sku,payload=excluded.payload',id,slug,sku,JSON.stringify(p))
           ]);
         } catch { fail('Unable to save saree. Check the SKU and slug.',409); }
-        await recordAudit(db,user,existing?'catalog.update':'catalog.create','product',id);
+        await recordAudit(db,user,existing?'catalog.update':'catalog.create','product',id,{stage,sku,stock:p.stockQuantity,price:p.pricePaise,previousPrice:existing?.pricePaise});
         return ok(p);
       }
       fail('This administration action is not configured.',503);
@@ -279,10 +315,17 @@ export async function handle(request, env, path, products, allProducts, categori
       const id=uuid(), createdAt=new Date().toISOString(), orderNumber='NN-'+new Date().getFullYear()+'-'+id.replaceAll('-','').slice(0,12).toUpperCase();
       const items=cart.items.map(r=>({ id:uuid(), productId:r.productId, productName:r.product.name, productSku:r.product.sku, fabric:r.product.fabric, color:r.product.color, imageUrl:r.product.images[0]?.url || '', pricePaise:r.product.pricePaise, quantity:r.quantity, totalPaise:r.product.pricePaise*r.quantity }));
       const shippingFeePaise=cart.subtotalPaise>=settings.freeShippingThresholdPaise ? 0 : settings.standardShippingFeePaise;
-      const order={ id, orderNumber, userId:user?.id || null, customerName:body.customerName, customerEmail:body.customerEmail || null, customerPhone:body.customerPhone, shippingStreet:body.streetAddress, shippingLandmark:body.landmark || null, shippingCity:body.city, shippingState:body.state, shippingPostalCode:body.postalCode, customerNotes:body.customerNotes || null, status:'PENDING_CONFIRMATION', paymentStatus:'NOT_APPLICABLE', subtotalPaise:cart.subtotalPaise, shippingFeePaise, discountPaise:0, totalPaise:cart.subtotalPaise+shippingFeePaise, items, statusHistory:[{id:uuid(),status:'PENDING_CONFIRMATION',createdAt}], createdAt, updatedAt:createdAt };
+      const cfg=await config(db),points=body.points||0;
+      const couponSaving=discount(cfg,body.coupon,cart.subtotalPaise);
+      if(!Number.isSafeInteger(points)||points<0||points&&(!user||!cfg.loyalty||points*100>=cart.subtotalPaise-couponSaving))fail('Invalid reward points.');
+      const discountPaise=couponSaving+points*100;
+      const total=cart.subtotalPaise+shippingFeePaise-discountPaise;
+      if(body.expectedTotal!==undefined&&body.expectedTotal!==total)fail('Your total changed. Review the bag and reapply any coupon.',409);
+      const order={whatsappOptIn:body.updates===true,loyalty:!!cfg.loyalty,points,giftWrap:!!body.giftWrap,giftMessage:body.giftWrap?String(body.giftMessage||'').slice(0,250):'',gpay:cfg.upi?{upi:cfg.upi,payee:cfg.payee}:null, id, orderNumber, userId:user?.id || null, customerName:body.customerName, customerEmail:body.customerEmail || null, customerPhone:body.customerPhone, shippingStreet:body.streetAddress, shippingLandmark:body.landmark || null, shippingCity:body.city, shippingState:body.state, shippingPostalCode:body.postalCode, customerNotes:body.customerNotes || null, status:'PENDING_CONFIRMATION', paymentStatus:cfg.upi?'AWAITING_GPAY':'NOT_CONFIGURED', subtotalPaise:cart.subtotalPaise, shippingFeePaise, discountPaise,totalPaise:total, items, statusHistory:[{id:uuid(),status:'PENDING_CONFIRMATION',createdAt}], createdAt, updatedAt:createdAt };
       try {
         await db.batch([
           stmt('INSERT INTO orders(id,number,owner,payload,created_at) VALUES(?,?,?,?,?)',id,orderNumber,owner,JSON.stringify(order),createdAt),
+          ...(points?[stmt("INSERT INTO shop_redemptions VALUES(?,?,?)",id,user.id,points)]:[]),
           ...items.map(i=>stmt('INSERT INTO order_items(order_id,product_id,quantity) VALUES(?,?,?)',id,i.productId,i.quantity))
         ]);
       } catch { fail('Stock changed. Please review your cart and try again.',409); }

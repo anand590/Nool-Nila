@@ -1,3 +1,5 @@
+import {Text} from '../language';
+import {ProductExtras} from '../Discover';
 import React, { useState } from 'react';
 import { useParams, Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -156,7 +158,7 @@ export const ProductDetailPage: React.FC = () => {
           <div className="flex-1 relative aspect-[3/4] rounded-2xl overflow-hidden bg-brand-ivory border border-brand-beige shadow-sm">
             <img
               src={currentImage.url}
-              alt={product.name}
+              alt={(currentImage as any).altText||product.name}
               className="w-full h-full object-cover object-center transition-transform duration-500 hover:scale-105 cursor-zoom-in"
             />
             {/* Wishlist Button */}
@@ -289,12 +291,12 @@ export const ProductDetailPage: React.FC = () => {
                 {addedSuccess ? (
                   <>
                     <Check className="w-4 h-4 text-emerald-300" />
-                    <span>Added to Bag!</span>
+                    <span><Text en={"Added to Bag!"}/></span>
                   </>
                 ) : (
                   <>
                     <ShoppingBag className="w-4 h-4" />
-                    <span>{product.stockQuantity === 0 ? 'Out of Stock' : 'Add to Shopping Bag'}</span>
+                    <span>{product.stockQuantity === 0 ? <Text en={"Out of Stock"}/> : <Text en={"Add to Shopping Bag"}/>}</span>
                   </>
                 )}
               </button>
@@ -327,13 +329,13 @@ export const ProductDetailPage: React.FC = () => {
 
           {/* Accordions */}
           <div className="border-t border-brand-beige divide-y divide-brand-beige pt-2">
-            {/* Description */}
+            <ProductExtras key={product.id} p={product}/>
             <div className="py-3">
               <button
                 onClick={() => toggleSection('desc')}
                 className="w-full flex justify-between items-center text-xs font-bold uppercase tracking-wider text-brand-charcoal text-left"
               >
-                <span>Product Description</span>
+                <span><Text en={"Product Description"}/></span>
                 {openAccordion === 'desc' ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
               {openAccordion === 'desc' && (
@@ -352,7 +354,7 @@ export const ProductDetailPage: React.FC = () => {
                 onClick={() => toggleSection('blouse')}
                 className="w-full flex justify-between items-center text-xs font-bold uppercase tracking-wider text-brand-charcoal text-left"
               >
-                <span>Blouse Fabric & Dimensions</span>
+                <span><Text en={"Blouse Fabric & Dimensions"}/></span>
                 {openAccordion === 'blouse' ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
               {openAccordion === 'blouse' && (
@@ -369,7 +371,7 @@ export const ProductDetailPage: React.FC = () => {
                 onClick={() => toggleSection('care')}
                 className="w-full flex justify-between items-center text-xs font-bold uppercase tracking-wider text-brand-charcoal text-left"
               >
-                <span>Wash & Heirloom Care</span>
+                <span><Text en={"Wash & Heirloom Care"}/></span>
                 {openAccordion === 'care' ? <ChevronUp className="w-4 h-4" /> : <ChevronDown className="w-4 h-4" />}
               </button>
               {openAccordion === 'care' && (

@@ -1,3 +1,4 @@
+import {Member} from '../../Member';
 import React,{useState} from 'react';
 import {useQuery,useQueryClient} from '@tanstack/react-query';
 import {Navigate,Link} from 'react-router-dom';
@@ -16,7 +17,7 @@ export function AccountSettings() {
   const run=async(fn:()=>Promise<void>)=>{try{await fn();setMsg('Changes saved.');}catch(e:any){setMsg(e.message);}};
   if(isLoading)return <p>Loading account…</p>;
   if(!user)return <Navigate to="/login" replace/>;
-  return <div className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6"><Link to="/account" className="underline">Back to account</Link><h1 className="font-serif text-3xl font-bold">Account settings</h1>
+  return <div className="max-w-3xl mx-auto p-4 sm:p-8 space-y-6"><Link to="/account" className="underline">Back to account</Link><h1 className="font-serif text-3xl font-bold">Account settings</h1><Member/>
     {msg&&<p role="status">{msg}</p>}
     <form className="space-y-3" onSubmit={e=>{e.preventDefault();void run(async()=>{await fetchApi('/account/profile',{method:'PATCH',body:JSON.stringify({name,phone})});await refreshUser();});}}>
       <h2 className="font-bold">Profile</h2><label className="block">Name <input required className={field} value={name} onChange={e=>setName(e.target.value)}/></label>

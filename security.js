@@ -1,3 +1,4 @@
+import {TOTP} from 'otpauth';
 import bcrypt from 'bcryptjs';
 import { PERMISSIONS, hasPermission, canManageTarget } from './access-policy.js';
 
@@ -140,6 +141,20 @@ async function sendToken(req,env,user,purpose) {
   if (!response.ok) fail(503,'Email delivery is unavailable. Please try again later.');
 }
 
+async function protect(env,user,value,decrypt=false){
+  if(!env.FACTOR_KEY)fail(503,'Authenticator setup is unavailable.');
+  const enc=new TextEncoder(), key=await crypto.subtle.importKey('raw',Uint8Array.from(atob(env.FACTOR_KEY),c=>c.charCodeAt(0)),'AES-GCM',false,['encrypt','decrypt']);
+  const bytes=decrypt?Uint8Array.from(atob(value),c=>c.charCodeAt(0)):crypto.getRandomValues(new Uint8Array(12));
+  const opts={name:'AES-GCM',iv:bytes.slice(0,12),additionalData:enc.encode(user)};
+  if(decrypt)return new TextDecoder().decode(await crypto.subtle.decrypt(opts,key,bytes.slice(12)));
+  return btoa(String.fromCharCode(...bytes,...new Uint8Array(await crypto.subtle.encrypt(opts,key,enc.encode(value)))));
+}
+function step(secret,code){
+  if(typeof code!=='string'||!/^\d{6}$/.test(code))fail(401,'Enter your authenticator code.');
+  const timestamp=Date.now(),delta=new TOTP({secret}).validate({token:code,timestamp,window:1});
+  if(delta===null)fail(401,'Invalid authenticator code.');
+  return Math.floor(timestamp/30000)+delta;
+}
 export async function securityRoute(req,env,path,baseProducts=[]) {
   const db=env.DB, s=statement(db), requestId=id(), method=req.method;
   const log=(actor,action,type,target,outcome='success',meta={})=>audit(db,actor,action,type,target,outcome,requestId,meta);
@@ -162,6 +177,7 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
           user.id,email,name,typeof body.phone==='string' ? body.phone.slice(0,20) : null,ph,now()),
         s("INSERT INTO user_roles(user_id,role_id) VALUES(?,'USER')",user.id)
       ]);
+      if(typeof body.referral==='string' && body.referral.length===36)await s("INSERT OR IGNORE INTO shop_referrals SELECT ?,id FROM users WHERE id=? AND id<>? AND status='ACTIVE'",user.id,body.referral,user.id).run();
       await log(user,'user.register','user',user.id);
       if(emailReady) await sendToken(req,env,user,'verify');
       return ok({verificationRequired:true,verificationMode:emailReady?'email':'manual'});
@@ -177,6 +193,19 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
       if (!user || !match || user.status!=='ACTIVE') {
         await log(user,'login.failed','user',user?.id,'denied');
         fail(401,'Invalid credentials or inactive account.');
+      }
+      const factor=await s('SELECT * FROM shop_factors WHERE actor=?',user.id).first();
+      if(factor){
+        if(typeof body.otp==='string' && body.otp.length===64 && await hash(body.otp)===factor.recovery){
+          const deleted=await s('DELETE FROM shop_factors WHERE actor=? AND recovery=?',user.id,factor.recovery).run();
+          if(!deleted.meta.changes)fail(401,'Recovery code already used.');
+          await log(user,'factor.recovery','user',user.id);
+          await notify(db,user.id,'account','Recovery code used. Re-enable two-step login in Account settings.','high');
+        }else{
+          const n=step(await protect(env,user.id,factor.secret,true),body.otp);
+          const result=await s('UPDATE shop_factors SET last_step=? WHERE actor=? AND last_step<?',n,user.id,n).run();
+          if(!result.meta.changes)fail(401,'Wait for the next authenticator code.');
+        }
       }
       if(user.must_change_password) {
         const token=random();
@@ -279,6 +308,26 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
       return ok({message:purpose==='verify'?'Email verified. Pending accounts still require admin approval.':'Password reset. Please sign in.'});
     }
     if (!actor) fail(401,'Please sign in.');
+    if(path==='account/factor'){
+      const factor=await s('SELECT * FROM shop_factors WHERE actor=?',actor.id).first();
+      if(method==='GET')return ok({active:!!factor});
+      if(method!=='POST')fail(405,'Unsupported request.');
+      await rateLimit(req,db,'factor:'+actor.id,8);
+      if(typeof body.password!=='string'||body.password.length>128||!await passwordMatches(body.password,actor.password_hash))fail(403,'Check your password.');
+      if(factor){
+        if(body.action!=='disable')fail(409,'Already enabled.');
+        const n=step(await protect(env,actor.id,factor.secret,true),body.code);
+        if(n<=factor.last_step)fail(400,'Wait for the next code.');
+        await s('DELETE FROM shop_factors WHERE actor=?',actor.id).run();
+        await log(actor,'factor.disabled','user',actor.id);
+        return ok({});
+      }
+      if(body.action!=='enable'||typeof body.secret!=='string'||!/^[A-Z2-7]{32}$/.test(body.secret))fail(400,'Invalid setup.');
+      const n=step(body.secret,body.code),recovery=random();
+      await db.batch([s('INSERT INTO shop_factors VALUES(?,?,?,?)',actor.id,await protect(env,actor.id,body.secret),n,await hash(recovery)),s('UPDATE sessions SET revoked_at=? WHERE user_id=? AND session_id IS NOT ?',Date.now(),actor.id,actor.session_id)]);
+      await log(actor,'factor.enabled','user',actor.id);
+      return ok({recovery});
+    }
     if (path==='auth/change-password' && method==='POST') {
       await rateLimit(req,db,'change-password:'+actor.id,10);
       if(!validPassword(body.password) || typeof body.currentPassword!=='string' || body.currentPassword.length>128 ||
@@ -441,11 +490,13 @@ async function management(req,env,path,method,body,actor,log,baseProducts) {
     const email=emailAddress(body.email), name=typeof body.name==='string'?body.name.trim():'';
     if (name.length<2 || name.length>100) fail(400,'Invalid name.');
     if (await s('SELECT id FROM users WHERE email=?',email).first()) fail(409,'Email already exists.');
+    const inviteRole=body.role==='STAFF'?'STAFF':'USER';
+    if(inviteRole==='STAFF')permit('roles.manage');
     const u={id:id(),email,name};
     await db.batch([
       s("INSERT INTO users(id,email,name,password_hash,role,created_at,status) VALUES(?,?,?,?,'CUSTOMER',?,'PENDING')",
         u.id,email,name,await passwordHash(random()),now()),
-      s("INSERT INTO user_roles VALUES(?,'USER')",u.id)
+      s("INSERT INTO user_roles VALUES(?,?)",u.id,inviteRole)
     ]);
     await log(actor,'user.create','user',u.id);
     await sendToken(req,env,u,'invite');

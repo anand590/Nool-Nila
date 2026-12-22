@@ -1,3 +1,4 @@
+import {Text} from '../language';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -72,7 +73,7 @@ export const HomePage: React.FC = () => {
                   to="/shop"
                   className="w-full sm:w-auto px-8 py-3.5 bg-brand-maroon hover:bg-brand-maroon-dark text-white rounded text-sm font-semibold tracking-wide shadow-luxury transition-all flex items-center justify-center space-x-2"
                 >
-                  <span>Shop Saree Collection</span>
+                  <span><Text en={"Shop Saree Collection"}/></span>
                   <ArrowRight className="w-4 h-4" />
                 </Link>
 

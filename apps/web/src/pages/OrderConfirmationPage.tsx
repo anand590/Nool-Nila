@@ -1,3 +1,5 @@
+import {Text} from '../language';
+import {Pay,useData} from '../Commerce';
 import React from 'react';
 import { useLocation, useParams, Link } from 'react-router-dom';
 import { CheckCircle2, MessageCircle, Clock, Package, ArrowRight, ShieldCheck } from 'lucide-react';
@@ -8,9 +10,11 @@ export const OrderConfirmationPage: React.FC = () => {
   const { id } = useParams<{ id: string }>();
   const location = useLocation();
   const { whatsappNumber } = useStoreSettings();
-  const order = location.state?.order;
+  const {data:stored}=useData('/shop/order?id='+encodeURIComponent(id||''),!!id);
+  const order = stored || location.state?.order;
+  if(!order)return <div className="p-8 text-center">Open this order from the browser or account used at checkout.</div>;
 
-  const orderNumber = order?.orderNumber || `NN-REQ-${id?.substring(0, 6).toUpperCase()}`;
+  const orderNumber = order.orderNumber;
   const customerName = order?.customerName || 'Valued Patron';
 
   const whatsappMessage = buildOrderEnquiryMessage(orderNumber, customerName);
@@ -25,11 +29,11 @@ export const OrderConfirmationPage: React.FC = () => {
         </div>
 
         <span className="inline-block px-3 py-1 bg-amber-50 text-amber-800 text-xs font-bold uppercase tracking-wider rounded-full">
-          Status: Pending Boutique Confirmation
+          {String(order.status).replace(/_/g,' ')}
         </span>
 
         <h1 className="font-serif text-3xl sm:text-4xl font-bold text-brand-charcoal">
-          Order Request Received
+          <Text en={"Order Request Received"}/>
         </h1>
 
         <p className="text-sm text-gray-600 max-w-lg mx-auto leading-relaxed">
@@ -37,7 +41,7 @@ export const OrderConfirmationPage: React.FC = () => {
           <strong className="text-brand-maroon font-mono text-base">{orderNumber}</strong>.
         </p>
 
-        {/* WhatsApp Fast Confirmation CTA */}
+        {id&&<Pay id={id}/>}
         <div className="pt-4 max-w-md mx-auto space-y-2">
           <a
             href={whatsappUrl}
@@ -67,8 +71,8 @@ export const OrderConfirmationPage: React.FC = () => {
             <p className="text-gray-500">Our loom master verifies silk mark authenticity and fall/pico finish.</p>
           </div>
           <div className="p-3 bg-white rounded-lg border border-brand-beige space-y-1">
-            <span className="font-bold text-brand-maroon">2. WhatsApp Message</span>
-            <p className="text-gray-500">You will receive confirmation and offline payment instructions (UPI/NEFT).</p>
+            <span className="font-bold text-brand-maroon">2. Payment check</span>
+            <p className="text-gray-500">Our team verifies the GPay reference before dispatch.</p>
           </div>
           <div className="p-3 bg-white rounded-lg border border-brand-beige space-y-1">
             <span className="font-bold text-brand-maroon">3. Luxury Packaging</span>

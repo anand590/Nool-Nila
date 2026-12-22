@@ -1,3 +1,4 @@
+import {Text} from '../../language';
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
@@ -72,37 +73,37 @@ export const Header: React.FC = () => {
               to="/shop"
               className="text-sm font-medium text-brand-charcoal hover:text-brand-maroon transition-colors"
             >
-              All Sarees
+              <Text en={"All Sarees"}/>
             </Link>
             <Link
               to="/collections/silk-sarees"
               className="text-sm font-medium text-brand-charcoal hover:text-brand-maroon transition-colors"
             >
-              Silk Sarees
+              <Text en={"Silk Sarees"}/>
             </Link>
             <Link
               to="/collections/wedding-sarees"
               className="text-sm font-medium text-brand-charcoal hover:text-brand-maroon transition-colors"
             >
-              Bridal & Wedding
+              <Text en={"Bridal & Wedding"}/>
             </Link>
             <Link
               to="/collections/cotton-sarees"
               className="text-sm font-medium text-brand-charcoal hover:text-brand-maroon transition-colors"
             >
-              Handloom Cotton
+              <Text en={"Handloom Cotton"}/>
             </Link>
             <Link
               to="/collections/festive-sarees"
               className="text-sm font-medium text-brand-charcoal hover:text-brand-maroon transition-colors"
             >
-              Festive Edit
+              <Text en={"Festive Edit"}/>
             </Link>
             <Link
               to="/about"
               className="text-sm font-medium text-brand-charcoal hover:text-brand-maroon transition-colors"
             >
-              Our Story
+              <Text en={"Our Story"}/>
             </Link>
           </nav>
 
@@ -173,7 +174,7 @@ export const Header: React.FC = () => {
                         className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-brand-ivory"
                       >
                         <Package className="w-4 h-4 mr-2" />
-                        My Orders
+                        <Text en={"My Orders"}/>
                       </Link>
 
                       <Link
@@ -182,7 +183,7 @@ export const Header: React.FC = () => {
                         className="flex items-center px-4 py-2 text-sm text-gray-700 hover:bg-brand-ivory"
                       >
                         <Layers className="w-4 h-4 mr-2" />
-                        Account Settings
+                        <Text en={"Account Settings"}/>
                       </Link>
 
                       <div className="border-t border-gray-100 my-1"></div>
@@ -196,7 +197,7 @@ export const Header: React.FC = () => {
                         className="flex items-center w-full px-4 py-2 text-sm text-red-600 hover:bg-red-50 text-left"
                       >
                         <LogOut className="w-4 h-4 mr-2" />
-                        Sign Out
+                        <Text en={"Sign Out"}/>
                       </button>
                     </>
                   ) : (
@@ -206,14 +207,14 @@ export const Header: React.FC = () => {
                         onClick={() => setIsUserMenuOpen(false)}
                         className="block px-4 py-2 text-sm text-gray-700 hover:bg-brand-ivory font-medium"
                       >
-                        Sign In
+                        <Text en={"Sign In"}/>
                       </Link>
                       <Link
                         to="/register"
                         onClick={() => setIsUserMenuOpen(false)}
                         className="block px-4 py-2 text-sm text-brand-maroon font-semibold hover:bg-brand-ivory"
                       >
-                        Create Account
+                        <Text en={"Create Account"}/>
                       </Link>
                     </>
                   )}
@@ -254,7 +255,7 @@ export const Header: React.FC = () => {
                 type="submit"
                 className="absolute right-2 top-2 px-5 py-1.5 bg-brand-maroon text-white text-xs font-semibold rounded-full hover:bg-brand-maroon-dark transition-colors"
               >
-                Search
+                <Text en={"Search"}/>
               </button>
             </form>
           </div>
@@ -269,35 +270,35 @@ export const Header: React.FC = () => {
             onClick={() => setIsMobileMenuOpen(false)}
             className="block text-base font-medium text-brand-charcoal hover:text-brand-maroon py-2"
           >
-            All Sarees
+            <Text en={"All Sarees"}/>
           </Link>
           <Link
             to="/collections/silk-sarees"
             onClick={() => setIsMobileMenuOpen(false)}
             className="block text-base font-medium text-brand-charcoal hover:text-brand-maroon py-2"
           >
-            Pure Silk Sarees
+            <Text en={"Pure Silk Sarees"}/>
           </Link>
           <Link
             to="/collections/wedding-sarees"
             onClick={() => setIsMobileMenuOpen(false)}
             className="block text-base font-medium text-brand-charcoal hover:text-brand-maroon py-2"
           >
-            Bridal & Wedding Collection
+            <Text en={"Bridal & Wedding Collection"}/>
           </Link>
           <Link
             to="/collections/cotton-sarees"
             onClick={() => setIsMobileMenuOpen(false)}
             className="block text-base font-medium text-brand-charcoal hover:text-brand-maroon py-2"
           >
-            Handloom Cotton Sarees
+            <Text en={"Handloom Cotton Sarees"}/>
           </Link>
           <Link
             to="/collections/festive-sarees"
             onClick={() => setIsMobileMenuOpen(false)}
             className="block text-base font-medium text-brand-charcoal hover:text-brand-maroon py-2"
           >
-            Festive Edit
+            <Text en={"Festive Edit"}/>
           </Link>
           <Link
             to="/about"
@@ -315,7 +316,7 @@ export const Header: React.FC = () => {
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="block text-sm text-brand-charcoal font-medium py-1"
                 >
-                  My Orders
+                  <Text en={"My Orders"}/>
                 </Link>
                 {isAdmin && (
                   <Link
@@ -333,7 +334,7 @@ export const Header: React.FC = () => {
                   }}
                   className="block text-sm text-red-600 font-medium py-1"
                 >
-                  Sign Out
+                  <Text en={"Sign Out"}/>
                 </button>
               </>
             ) : (
@@ -343,14 +344,14 @@ export const Header: React.FC = () => {
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="flex-1 py-2 text-center text-sm font-semibold border border-brand-maroon text-brand-maroon rounded"
                 >
-                  Sign In
+                  <Text en={"Sign In"}/>
                 </Link>
                 <Link
                   to="/register"
                   onClick={() => setIsMobileMenuOpen(false)}
                   className="flex-1 py-2 text-center text-sm font-semibold bg-brand-maroon text-white rounded"
                 >
-                  Register
+                  <Text en={"Register"}/>
                 </Link>
               </div>
             )}

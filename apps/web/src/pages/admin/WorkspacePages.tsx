@@ -103,7 +103,7 @@ export function Overview() {
       <label className="block">Name <input required className={field} value={name} onChange={e=>setName(e.target.value)}/></label>
       <label className="block">Email <input required type="email" className={field} value={email} onChange={e=>setEmail(e.target.value)}/></label>
       <label className="block">Role <select className={field} value={workerRole} onChange={e=>setWorkerRole(e.target.value)}><option value="USER">User</option>{can('roles.manage')&&<option value="STAFF">Staff</option>}</select></label>
-      <button className={btn}>Create temporary login</button> <button type="button" onClick={()=>setInvite(false)}>Cancel</button></form>}
+      <button className={btn}>Create temporary login</button> <button type="button" className="underline" onClick={()=>{if(confirm('Email a '+workerRole+' activation link to '+email+'?'))void mutate('/admin/users','POST',{name,email,role:workerRole})}}>Email invitation</button> <button type="button" onClick={()=>setInvite(false)}>Cancel</button></form>}
     {credentials&&<section className={box+' space-y-3'}><h2 className="font-bold">Temporary login</h2>
       <p>Email · {credentials.email}</p><p>Temporary password · <code>{credentials.temporaryPassword}</code></p>
       <p className="text-sm">This password is shown once. Email exposes the temporary password to the mail provider. The worker must change it on first sign-in.</p>

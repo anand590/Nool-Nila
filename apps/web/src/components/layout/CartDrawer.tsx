@@ -1,3 +1,4 @@
+import {Text} from '../../language';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { X, Trash2, Plus, Minus, ShoppingBag, MessageCircle, ArrowRight, Truck } from 'lucide-react';
@@ -102,7 +103,7 @@ export const CartDrawer: React.FC = () => {
                   }}
                   className="inline-block px-6 py-2.5 bg-brand-maroon text-white text-xs font-semibold rounded hover:bg-brand-maroon-dark transition-colors"
                 >
-                  Explore Sarees
+                  <Text en={"Explore Sarees"}/>
                 </button>
               </div>
             ) : (
@@ -231,7 +232,7 @@ export const CartDrawer: React.FC = () => {
               </div>
 
               <p className="text-[10px] text-center text-gray-500">
-                🔒 No online payment required right now. Our team reviews your order and confirms weave availability before sharing payment details.
+                🔒 GPay QR only. Check availability at checkout.
               </p>
             </div>
           )}

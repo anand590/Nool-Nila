@@ -12,6 +12,7 @@ export const LoginPage: React.FC = () => {
   const location = useLocation();
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [otp,setOTP]=useState('');
   const [remember,setRemember] = useState(false);
   const [visible,setVisible] = useState(false);
 
@@ -38,7 +39,7 @@ export const LoginPage: React.FC = () => {
     try {
       setIsSubmitting(true);
       setErrorMessage(null);
-      const user=await login({...data,remember});
+      const user=await login({...data,remember,otp});
       if('passwordChangeRequired' in user) {
         navigate('/first-login',{replace:true,state:{changeToken:user.changeToken}});
         return;
@@ -112,6 +113,7 @@ export const LoginPage: React.FC = () => {
           )}
         </div>
 
+        <label className="block text-xs">Authenticator or recovery code (if enabled)<input autoComplete="one-time-code" className="block border rounded p-2 w-full" value={otp} onChange={e=>setOTP(e.target.value.trim())}/></label>
         <label className="flex items-center gap-2 text-xs"><input type="checkbox" checked={remember} onChange={e=>setRemember(e.target.checked)}/> Remember me for 30 days</label>
         <div className="pt-2">
           <button

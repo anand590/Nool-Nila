@@ -8,6 +8,7 @@ import { WishlistProvider } from './context/WishlistContext';
 import { App } from './app/App';
 import './styles/index.css';
 
+if('serviceWorker' in navigator && import.meta.env.PROD)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const queryClient = new QueryClient({
   defaultOptions: {
     queries: {

@@ -1,4 +1,5 @@
 import {useAuth} from '../../context/AuthContext';
+import {Label,ImportPanel,cutout,describe} from './CatalogueTools';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -26,6 +27,8 @@ export const AdminProductsPage: React.FC = () => {
   const [searchParams] = useSearchParams();
   const queryClient = useQueryClient();
 
+  const [view,changeView]=useState('live'),[page,pageTo]=useState(1);
+  const [stage,setStage]=useState('live'),[gallery,setGallery]=useState<any[]>([]),[video,setVideo]=useState(''),[group,setGroup]=useState(''),[removeBG,setBG]=useState(false);
   const [search, setSearch] = useState('');
   const [isAddModalOpen, setIsAddModalOpen] = useState(
     searchParams.get('action') === 'new'
@@ -37,7 +40,7 @@ export const AdminProductsPage: React.FC = () => {
   // Form states
   const [name, setName] = useState('');
   const [slug, setSlug] = useState('');
-  const [sku, setSku] = useState('');
+  const [sku, setSku] = useState(()=> 'NN-'+crypto.randomUUID().slice(0,8).toUpperCase());
   const [categoryId, setCategoryId] = useState('');
   const [fabric, setFabric] = useState(SAREE_FABRICS[0]);
   const [weave, setWeave] = useState('Korvai Handloom Weave');
@@ -56,11 +59,11 @@ export const AdminProductsPage: React.FC = () => {
 
   // Fetch products
   const { data: productsData, isLoading } = useQuery({
-    queryKey: ['admin-products', search],
+    queryKey: ['admin-products', search,view,page],
     queryFn: async () => {
       const params = new URLSearchParams();
       if (search) params.set('search', search);
-      params.set('limit', '50');
+      params.set('limit','50');params.set('view',view);params.set('page',String(page));
       const res = await fetchApi<{ items: ProductDto[]; total: number }>(`/admin/products?${params.toString()}`);
       return res.data;
     },
@@ -85,7 +88,7 @@ export const AdminProductsPage: React.FC = () => {
   const resetForm = () => {
     setName('');
     setSlug('');
-    setSku('');
+    setSku('NN-'+crypto.randomUUID().slice(0,8).toUpperCase());setGallery([]);setGroup('');setStage('live');setVideo('');setBG(false);
     if (categories && categories.length > 0) setCategoryId(categories[0].id);
     setPriceInr('18500');
     setMrpInr('22000');
@@ -113,7 +116,7 @@ export const AdminProductsPage: React.FC = () => {
     setEditingProduct(p);
     setName(p.name);
     setSlug(p.slug);
-    setSku(p.sku);
+    setSku(p.sku);setGallery(p.images.slice(1));setGroup((p as any).colourGroup||'');setStage(p.isActive?'live':(p as any).stage==='review'?'review':'draft');setVideo((p as any).video||'');setBG(false);
     setCategoryId(p.categoryId);
     setFabric(p.fabric as any);
     setWeave(p.weave);
@@ -155,7 +158,7 @@ export const AdminProductsPage: React.FC = () => {
           canvas.height = Math.max(1, Math.round(bitmap.height * scale));
           const ctx = canvas.getContext('2d');
           if (!ctx) throw new Error('Could not process this photograph.');
-          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+          ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);if(removeBG)cutout(ctx);
           image = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/webp', 0.86 - attempt * 0.045));
           if (image && image.size <= 1800000) break;
           scale *= 0.8;
@@ -174,7 +177,7 @@ export const AdminProductsPage: React.FC = () => {
       });
       const data = await res.json().catch(() => ({ message: res.status === 413 ? 'Image is too large.' : 'Upload failed. Please try again.' }));
       if (data.success && data.data?.url) {
-        setImageUrl(data.data.url);
+        if(input.name==='gallery')setGallery(g=>[...g,{url:data.data.url,altText:'Detail'}]);else setImageUrl(data.data.url);
       } else {
         throw new Error(data.message || 'Image upload failed');
       }
@@ -197,21 +200,21 @@ export const AdminProductsPage: React.FC = () => {
         fabric,
         weave,
         zariType,
-        lengthMeters: 5.5,
-        blouseIncluded: true,
-        blouseDetails: 'Matching unstitched blouse piece (80cm) included.',
+        lengthMeters: editingProduct?.lengthMeters??5.5,
+        blouseIncluded: editingProduct?.blouseIncluded??true,
+        blouseDetails: editingProduct?.blouseDetails??'Matching unstitched blouse piece (80cm) included.',
         washCare,
         color,
         colorHex,
-        occasion: 'Festive & Celebrations',
+        occasion: editingProduct?.occasion||'Festive & Celebrations',
         pricePaise: Math.round(parseFloat(priceInr) * 100),
         mrpPaise: mrpInr ? Math.round(parseFloat(mrpInr) * 100) : null,
-        stockQuantity: parseInt(stockQuantity, 10),
+        previousStock:editingProduct?.stockQuantity,stockQuantity: parseInt(stockQuantity, 10),
         description: description || `${name} woven in ${fabric} with ${zariType}.`,
         isFeatured,
         isNewArrival,
-        isActive: true,
-        images: [{ url: imageUrl, altText: name, displayOrder: 0 }],
+        stage,video,colourGroup:group,isActive:stage==="live",
+        images: [{ url: imageUrl, altText: name, displayOrder: 0 },...gallery.map(({url,altText})=>({url,altText}))],
       };
 
       if (editingProduct) {
@@ -226,12 +229,13 @@ export const AdminProductsPage: React.FC = () => {
         });
       }
     },
-    onSuccess: () => {
+    onSuccess: (result:any) => {
+      changeView(result.data.stage||'live');pageTo(1);setSearch('');
       queryClient.invalidateQueries({ queryKey: ['admin-products'] });
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
-      const wasEdit = !!editingProduct;
+      queryClient.invalidateQueries({queryKey:['products']});
       resetForm();
-      setToastMessage(wasEdit ? 'Saree details updated successfully!' : 'New saree added to catalogue successfully!');
+      setToastMessage('Saree saved · '+result.data.stage);
       setTimeout(() => setToastMessage(null), 4000);
     },
     onError: (err: any) => {
@@ -284,12 +288,15 @@ export const AdminProductsPage: React.FC = () => {
         </button>)}
       </div>
 
-      {/* Search Input */}
+      <div className="nn space-y-3"><div className="flex gap-2 flex-wrap">{[['live','Published'],['draft','Drafts'],['review','Awaiting approval'],['archive','Recycle bin']].map(([k,label])=><button key={k} className={view===k?'':'secondary'} onClick={()=>{changeView(k);pageTo(1)}}>{label}</button>)}</div>
+      {view!=='live'&&<p>Edit a saree and choose Publish to restore it to the shop.</p>}
+      {can('catalog.write')&&<ImportPanel categories={categories||[]} onDone={()=>{changeView('draft');pageTo(1);void queryClient.invalidateQueries({queryKey:['admin-products']})}} scan={v=>{setSearch(v);pageTo(1)}}/>}
+      <div className="flex gap-3 items-center"><button disabled={page<=1} onClick={()=>pageTo(page-1)}>Previous</button> Page {page} · {productsData?.total||0} items <button disabled={page*50>=(productsData?.total||0)} onClick={()=>pageTo(page+1)}>Next</button></div></div>
       <div className="max-w-md relative">
         <input
           type="text"
           value={search}
-          onChange={(e) => setSearch(e.target.value)}
+          onChange={(e) => {setSearch(e.target.value);pageTo(1)}}
           placeholder="Search by saree title, SKU, or fabric..."
           className="w-full pl-9 pr-4 py-2 bg-white border border-gray-300 rounded-lg text-xs focus:ring-1 focus:ring-brand-maroon focus:outline-none"
         />
@@ -356,10 +363,10 @@ export const AdminProductsPage: React.FC = () => {
                             p.isActive ? 'bg-emerald-50 text-emerald-700' : 'bg-gray-100 text-gray-500'
                           }`}
                         >
-                          {p.isActive ? 'Active' : 'Archived'}
+                          {p.isActive ? 'Active' : (p as any).stage||'Archived'}
                         </span>
                       </td>
-                      <td className="px-6 py-4 text-right space-x-2">{can('catalog.write') && <>
+                      <td className="px-6 py-4 text-right space-x-2"><Label product={p}/>{can('catalog.write') && <>
                         <button
                           onClick={() => handleOpenEdit(p)}
                           className="p-1 text-gray-500 hover:text-brand-maroon transition-colors"
@@ -567,7 +574,15 @@ export const AdminProductsPage: React.FC = () => {
                 </div>
               </div>
 
-              {/* Image URL & Upload */}
+              <section className="nn panel"><label>Publication<select value={stage} onChange={e=>setStage(e.target.value)}><option value="live">Publish / restore</option><option value="draft">Save draft</option><option value="review">Submit for approval</option></select></label>
+<label>Colour family · use the same code on separate colour SKUs<input value={group} onChange={e=>setGroup(e.target.value)}/></label>
+<label>Showcase video · MP4 up to 8 MB<input type="file" disabled={isUploading} accept="video/mp4" onChange={async e=>{
+ const file=e.target.files?.[0];if(!file)return;setIsUploading(true);
+ try{if(file.size>8000000)throw Error('Choose an MP4 below 8 MB.');const r=await fetch('/api/v1/admin/clip',{method:'POST',body:file,headers:{'Content-Type':'video/mp4'}});const j=await r.json();if(!j.success)throw Error(j.message);setVideo(j.data.url)}catch(err:any){setFormError(err.message)}finally{setIsUploading(false)}
+ }}/></label><label>Video path or HTTPS link<input type="text" value={video} onChange={e=>setVideo(e.target.value)}/></label>
+<label><input type="checkbox" checked={removeBG} onChange={e=>setBG(e.target.checked)}/> Remove plain backgrounds on upload · check the preview</label>
+<label>Additional photo · up to 9<input type="file" name="gallery" accept="image/jpeg,image/png,image/webp" disabled={isUploading||gallery.length>=9} onChange={handleFileUpload}/></label>
+{gallery.map((i,n)=><div className="flex gap-2" key={i.url+n}><img className="w-14" src={i.url} alt={i.altText}/><input placeholder="Blouse, border or pallu" value={i.altText||''} onChange={e=>setGallery(g=>g.map((x,j)=>j===n?{...x,altText:e.target.value}:x))}/><button type="button" onClick={()=>setGallery(g=>g.filter((_,j)=>j!==n))}>Remove</button></div>)}</section>
               <div>
                 <label className="block font-semibold text-gray-700 mb-1">Product Photograph *</label>
                 <div className="flex gap-2">
@@ -603,7 +618,7 @@ export const AdminProductsPage: React.FC = () => {
                 )}
               </div>
 
-              {/* Description */}
+              <button type="button" className="underline" onClick={async()=>{try{setDescription(await describe([name,fabric,weave,zariType,color]))}catch(e:any){setFormError(e.message)}}}>Draft description</button>
               <div>
                 <label className="block font-semibold text-gray-700 mb-1">Description *</label>
                 <textarea
@@ -648,10 +663,10 @@ export const AdminProductsPage: React.FC = () => {
                 </button>
                 <button
                   type="submit"
-                  disabled={saveProductMutation.isPending}
+                  disabled={isUploading||saveProductMutation.isPending}
                   className="px-6 py-2 bg-brand-maroon hover:bg-brand-maroon-dark text-white rounded font-semibold transition-colors disabled:opacity-50"
                 >
-                  {saveProductMutation.isPending ? 'Saving Saree...' : 'Save Saree'}
+                  {saveProductMutation.isPending ? 'Saving Saree...' : stage==='draft'?'Save draft':stage==='review'?'Send for review':'Publish saree'}
                 </button>
               </div>
             </form>

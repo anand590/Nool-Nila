@@ -119,3 +119,69 @@ test('Staff to Admin is visible in the existing session and Users table',async()
   const list=await (await call(env,'admin/users',{cookie})).json();
   assert.deepEqual(list.data.items.find(u=>u.id==='staff').roles,['ADMIN']);
 });
+
+test('QR checkout, protected verification, duplicate UTR, coupon and order ownership',async()=>{
+ const env=setup(),cookie=await login(env,'super'),customer=await login(env,'user'),other=await login(env,'other');
+ async function send(path,body,c=cookie,expected=200){
+   const r=await call(env,path,{cookie:c,method:body?'POST':'GET',body:body??undefined});
+   const data=await r.json();assert.equal(r.status,expected,path+' '+(data.message||r.status));return data.data
+ }
+ const cfg={upi:'test@bank',payee:'Fixture',confirmed:true,coupon:'FESTIVE',percent:10,loyalty:true};
+ await send('shop/config',cfg,customer,403);
+ await send('shop/config',cfg);
+ const p=(await send('products?inStock=true')).items[0];
+ env.DB.sqlite.prepare('UPDATE inventory SET stock=10 WHERE product_id=?').run(p.id);
+ const address={customerName:'Example',customerPhone:'9000000000',streetAddress:'Test Street',city:'Test',state:'Tamil Nadu',postalCode:'600001',coupon:'festive',giftWrap:true};
+ for(let i=0;i<2;i++){
+   await send('cart/items',{productId:p.id,quantity:1},customer);
+   await send('orders/request',{...address,expectedTotal:1},customer,409);
+   const {order:o}=await send('orders/request',address,customer,201);
+   assert.equal(o.gpay.upi,cfg.upi);assert.equal(o.paymentStatus,'AWAITING_GPAY');assert.equal(o.discountPaise,Math.floor(p.pricePaise/10));
+   await send('shop/order?id='+o.id,null,other,404);
+   const reference='123456789012',b={id:o.id,reference,amount:o.totalPaise,confirmed:true};
+   await send('shop/order',{...b,action:'reference'},customer);
+   await send('shop/order',{...b,action:'verify'},customer,403);
+   await send('shop/order',{...b,action:'verify'},cookie,i?409:200);
+   assert.equal((await send('shop/order?id='+o.id,null,customer)).paymentStatus,i?'UNDER_REVIEW':'PAID');
+ }
+ assert.equal((await send('shop/report')).sales.length,1);
+ await send('shop/report',null,other,403);
+ await send('shop/shift',{});await send('shop/shift',{end:true});
+ await send('shop/purchase',{supplier:'Test',product:p.id,cost:5000,units:2});
+ assert.equal((await send('shop/report')).purchases.length,1);
+});
+test('authenticator enrolment, replay protection and single-use recovery',async()=>{
+ const env=setup(),cookie=await login(env,'user');env.FACTOR_KEY=btoa('x'.repeat(32));
+ const {TOTP,Secret}=await import('otpauth'),secret=new Secret({size:20}),code=new TOTP({secret}).generate();
+ const password='Correct horse 123';
+ const r=await call(env,'account/factor',{cookie,method:'POST',body:{action:'enable',secret:secret.base32,password,code}});
+ assert.equal(r.status,200);const {recovery}=(await r.json()).data;
+ for(const [otp,status] of [['',401],[code,401],[recovery,200]]){
+  const res=await call(env,'auth/login',{method:'POST',body:{email:'user@example.com',password,otp}});
+  assert.equal(res.status,status);
+ }
+ assert.equal(env.DB.sqlite.prepare('SELECT count(*) n FROM shop_factors').get().n,0)
+});
+
+test('drafts, review queue, archived gallery restore and video byte ranges',async()=>{
+ const env=setup(),cookie=await login(env,'super');
+ const api=async(path,method='GET',body)=>{const r=await call(env,path,{method,cookie,body});assert.equal(r.status,200,path);return (await r.json()).data};
+ const product=(await api('products')).items[0];
+ const payload={...product,name:'Test Saree',slug:'test-saree',sku:'TEST-01',stage:'draft',images:[{url:'/images/base.jpg'},{url:'/images/pallu.jpg'}],video:'/media/clip/'+crypto.randomUUID()};
+ const created=await api('admin/products','POST',payload);
+ assert.equal(created.images.length,2);
+ assert.equal((await call(env,'products/test-saree')).status,404);
+ const path='admin/products/'+created.id;
+ await api(path,'PATCH',{...payload,stage:'review'});
+ assert.ok((await api('admin/products?view=review')).items.some(p=>p.id===created.id));
+ await api(path,'PATCH',{...payload,stage:'live'});
+ await api(path,'DELETE');
+ assert.ok((await api('admin/products?view=archive')).items.some(p=>p.id===created.id));
+ await api(path,'PATCH',{...payload,stage:'live'});
+ assert.equal((await api('products/test-saree')).product.images[1].url,'/images/pallu.jpg');
+ const data=new Uint8Array(1000012);data.set([102,116,121,112],4);
+ const r=await worker.fetch(new Request(origin+'/api/v1/admin/clip',{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Length':String(data.length),'Content-Type':'video/mp4'},body:data}),env);
+ assert.equal(r.status,200);
+ const clip=await worker.fetch(new Request(origin+(await r.json()).data.url,{headers:{Range:'bytes=999998-1000003'}}),env);
+ assert.equal(clip.status,206);assert.equal((await clip.arrayBuffer()).byteLength,6);
+});

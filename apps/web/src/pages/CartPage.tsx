@@ -1,3 +1,4 @@
+import {Text} from '../language';
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useCart } from '../context/CartContext';
@@ -36,7 +37,7 @@ export const CartPage: React.FC = () => {
             to="/shop"
             className="inline-block px-8 py-3 bg-brand-maroon hover:bg-brand-maroon-dark text-white rounded text-xs font-semibold tracking-wide transition-colors"
           >
-            Explore Sarees
+            <Text en={"Explore Sarees"}/>
           </Link>
         </div>
       </div>
@@ -161,7 +162,7 @@ export const CartPage: React.FC = () => {
         <div className="lg:col-span-4 space-y-4">
           <div className="bg-white rounded-xl border border-brand-beige p-6 space-y-4 shadow-sm">
             <h3 className="font-serif font-bold text-base text-brand-charcoal border-b border-brand-beige pb-3">
-              Order Summary
+              <Text en={"Order Summary"}/>
             </h3>
 
             <div className="space-y-2 text-xs">
@@ -209,7 +210,7 @@ export const CartPage: React.FC = () => {
 
             <div className="text-[11px] text-gray-500 leading-relaxed pt-2">
               <p className="font-medium text-brand-charcoal mb-1">Manual Order Workflow Notice:</p>
-              No online card or UPI payment is collected at this stage. Once you submit your order request, our team confirms loom availability and directly shares payment instructions.
+              GPay QR is the only payment method. Check your order page for payment availability.
             </div>
           </div>
         </div>

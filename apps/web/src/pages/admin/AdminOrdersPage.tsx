@@ -1,4 +1,5 @@
 import {useAuth} from '../../context/AuthContext';
+import {Pay} from '../../Commerce';
 import React, { useState } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { useSearchParams } from 'react-router-dom';
@@ -29,6 +30,8 @@ export const AdminOrdersPage: React.FC = () => {
   const [searchQuery, setSearchQuery] = useState('');
   const [activeOrder, setActiveOrder] = useState<OrderDto | null>(null);
   const [carrier, setCarrier] = useState('Blue Dart Express');
+  const [trackingUrl,track]=useState('');
+  React.useEffect(()=>track(''),[activeOrder?.id]);
   const [trackingNumber, setTrackingNumber] = useState('');
   const [statusNotes, setStatusNotes] = useState('');
 
@@ -74,7 +77,7 @@ export const AdminOrdersPage: React.FC = () => {
           status,
           notes,
           trackingCarrier: carrierName,
-          trackingNumber: trackingNo,
+          trackingNumber: trackingNo,trackingUrl:trackingNo?trackingUrl:undefined,
         }),
       });
     },
@@ -283,7 +286,7 @@ export const AdminOrdersPage: React.FC = () => {
               </button>
             </div>
 
-            {/* Current Status Banner */}
+            {can('orders.read')&&<Pay key={activeOrder.id} id={activeOrder.id} admin/>}
             <div className="flex items-center justify-between p-4 bg-gray-50 rounded-xl border border-gray-200">
               <div>
                 <span className="text-xs text-gray-500">Current Status:</span>
@@ -371,7 +374,7 @@ export const AdminOrdersPage: React.FC = () => {
                   type="text"
                   value={statusNotes}
                   onChange={(e) => setStatusNotes(e.target.value)}
-                  placeholder="e.g. Weaving verified in Kanchipuram loom. Awaiting NEFT payment."
+                  placeholder="e.g. Weaving verified in Kanchipuram loom. Awaiting GPay QR payment."
                   className="w-full px-3 py-2 border border-gray-300 rounded text-xs focus:outline-none focus:ring-1 focus:ring-brand-maroon"
                 />
               </div>
@@ -391,6 +394,7 @@ export const AdminOrdersPage: React.FC = () => {
                   </div>
                   <div>
                     <label className="block font-semibold text-indigo-950 mb-1">Tracking Number *</label>
+                    <input className="w-full border rounded p-2 mb-2" type="url" value={trackingUrl} onChange={e=>track(e.target.value)} placeholder="Official courier tracking link (optional)"/>
                     <input
                       type="text"
                       value={trackingNumber}

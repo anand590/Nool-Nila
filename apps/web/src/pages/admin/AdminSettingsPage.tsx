@@ -1,3 +1,4 @@
+import {Merchant} from '../../Commerce';
 import React, { useState, useEffect } from 'react';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { fetchApi } from '../../lib/api';
@@ -196,7 +197,7 @@ export const AdminSettingsPage: React.FC = () => {
             </button>
           </div>
         </div>
-      </form>
+      </form><Merchant/>
     </div>
   );
 };

@@ -1,3 +1,4 @@
+import {Pay} from '../../Commerce';
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
@@ -103,12 +104,12 @@ export const OrderHistoryPage: React.FC = () => {
                     {formatInr(order.totalPaise)}
                   </span>
                   <p className="text-[10px] text-gray-400">
-                    {order.paymentStatus === 'NOT_APPLICABLE' ? 'Offline Payment' : order.paymentStatus}
+                    {String(order.paymentStatus)==='NOT_APPLICABLE'?'Previous order':String(order.paymentStatus).replace(/_/g,' ')}
                   </p>
                 </div>
               </div>
 
-              {/* Items List */}
+              <details><summary className="cursor-pointer text-brand-maroon">Payment, invoice & returns</summary><Pay id={order.id}/></details>
               <div className="space-y-2">
                 {order.items.map((item) => (
                   <div key={item.id} className="flex items-center justify-between text-xs py-1">

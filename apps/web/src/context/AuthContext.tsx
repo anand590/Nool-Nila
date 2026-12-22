@@ -9,7 +9,7 @@ interface AuthContextType {
   isLoading: boolean;
   isAdmin: boolean;
   can: (permission:string)=>boolean;
-  login: (input:LoginInput & {remember?:boolean})=>Promise<LoginResult>;
+  login: (input:LoginInput & {remember?:boolean;otp?:string})=>Promise<LoginResult>;
   register: (input:RegisterInput)=>Promise<'email'|'manual'>;
   logout: ()=>Promise<void>;
   refreshUser: ()=>Promise<void>;
@@ -58,7 +58,7 @@ export function AuthProvider({children}:{children:React.ReactNode}) {
     return result.data.user;
   };
   const register=async(input:RegisterInput)=>{
-    const result=await fetchApi<{verificationMode:'email'|'manual'}>('/auth/register',{method:'POST',body:JSON.stringify(input)});
+    const result=await fetchApi<{verificationMode:'email'|'manual'}>('/auth/register',{method:'POST',body:JSON.stringify({...input,referral:new URLSearchParams(window.location.search).get('ref')})});
     return result.data.verificationMode;
   };
   const logout=async()=>{

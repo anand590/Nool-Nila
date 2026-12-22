@@ -1,3 +1,5 @@
+import {Text} from '../language';
+import {useData,post} from '../Commerce';
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
@@ -11,6 +13,10 @@ import { ShieldCheck, Truck, Lock, ArrowRight, MessageCircle } from 'lucide-reac
 export const CheckoutPage: React.FC = () => {
   const { cart, refreshCart } = useCart();
   const { user } = useAuth();
+  const {data:rewards}=useData('/shop/rewards',!!user),[points,redeem]=useState(0);
+  const {data:display}=useData('/shop/display');
+  const [updates,allow]=useState(false);
+  const [giftWrap,wrap]=useState(false),[giftMessage,note]=useState(''),[coupon,code]=useState(''),[saving,save]=useState(0);
   const navigate = useNavigate();
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -43,7 +49,7 @@ export const CheckoutPage: React.FC = () => {
           onClick={() => navigate('/shop')}
           className="px-6 py-2.5 bg-brand-maroon text-white text-xs font-semibold rounded"
         >
-          Explore Sarees
+          <Text en={"Explore Sarees"}/>
         </button>
       </div>
     );
@@ -56,7 +62,7 @@ export const CheckoutPage: React.FC = () => {
 
       const res = await fetchApi<{ order: any; whatsapp: any }>('/orders/request', {
         method: 'POST',
-        body: JSON.stringify(data),
+        body: JSON.stringify({...data,updates,giftWrap,giftMessage,coupon,points,expectedTotal:cart.subtotalPaise+cart.shippingEstimatePaise-saving-points*100}),
       });
 
       if (res.success && res.data?.order) {
@@ -76,7 +82,7 @@ export const CheckoutPage: React.FC = () => {
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
       <div className="mb-8 pb-4 border-b border-brand-beige">
         <h1 className="font-serif text-3xl font-bold text-brand-charcoal">
-          Order Request & Delivery Details
+          <Text en={"Order Request & Delivery Details"}/>
         </h1>
         <p className="text-xs text-gray-500 mt-1">
           Step 1: Provide shipping details • Step 2: Boutique verification & manual confirmation
@@ -90,14 +96,15 @@ export const CheckoutPage: React.FC = () => {
           <div className="bg-amber-50 border-l-4 border-amber-600 p-4 rounded-r-lg space-y-1">
             <div className="flex items-center space-x-2 text-amber-900 font-bold text-xs uppercase tracking-wider">
               <Lock className="w-4 h-4 text-amber-700" />
-              <span>No Online Payment Required Now</span>
+              <span>{display?.ready?'GPay QR only':'GPay QR unavailable · request only'}</span>
             </div>
             <p className="text-xs text-amber-800 leading-relaxed font-normal">
-              This is a manual order request. Our boutique team personally checks the loom inventory, verifies
-              weft finishing, and contacts you via WhatsApp or Phone with offline payment instructions (NEFT/UPI/Bank Transfer).
+              {display?.ready?'Scan the QR immediately after placing your order. The boutique verifies each payment before dispatch.':'You may submit a request without paying. Payment collection is paused.'}
             </p>
           </div>
 
+          <section className="nn panel">{display?.whatsapp&&<label><input type="checkbox" checked={updates} onChange={e=>allow(e.target.checked)}/> Send order status updates to my WhatsApp number</label>}<label><input type="checkbox" checked={giftWrap} onChange={e=>wrap(e.target.checked)}/> <Text en={"Gift wrapping"}/></label>{giftWrap&&<textarea maxLength={250} placeholder="Gift message" onChange={e=>note(e.target.value)}/>}
+          {rewards?.enabled&&rewards.points>0&&<label>Use points · {rewards.points} available (₹1 each)<input type="number" min={0} max={rewards.points} value={points} onChange={e=>redeem(+e.target.value)}/></label>}<input placeholder="Festival coupon" value={coupon} onChange={e=>{code(e.target.value);save(0)}}/><button type="button" onClick={async()=>{try{save(await post('/shop/quote',{code:coupon}));setErrorMessage(null)}catch(e:any){save(0);setErrorMessage(e.message)}}}><Text en={"Apply coupon"}/></button>{saving>0&&<p>You save {formatInr(saving)}</p>}</section>
           {errorMessage && (
             <div className="p-4 bg-red-50 border border-red-200 text-red-700 text-xs rounded-lg">
               {errorMessage}
@@ -106,13 +113,13 @@ export const CheckoutPage: React.FC = () => {
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-5 bg-white p-6 sm:p-8 rounded-xl border border-brand-beige shadow-sm">
             <h2 className="font-serif text-lg font-bold text-brand-charcoal pb-2 border-b border-gray-100">
-              Customer & Delivery Address
+              <Text en={"Customer & Delivery Address"}/>
             </h2>
 
             {/* Customer Name */}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Full Name *
+                <Text en={"Full Name *"}/>
               </label>
               <input
                 type="text"
@@ -129,7 +136,7 @@ export const CheckoutPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Mobile Number (10 digits) *
+                  <Text en={"Mobile Number (10 digits) *"}/>
                 </label>
                 <div className="flex">
                   <span className="inline-flex items-center px-3 text-xs bg-gray-100 border border-r-0 border-gray-300 rounded-l text-gray-600">
@@ -149,7 +156,7 @@ export const CheckoutPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  Email Address (Optional)
+                  <Text en={"Email Address (Optional)"}/>
                 </label>
                 <input
                   type="email"
@@ -166,7 +173,7 @@ export const CheckoutPage: React.FC = () => {
             {/* Street Address */}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Street Address, Flat / House Number *
+                <Text en={"Street Address, Flat / House Number *"}/>
               </label>
               <textarea
                 rows={2}
@@ -182,7 +189,7 @@ export const CheckoutPage: React.FC = () => {
             {/* Landmark */}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Landmark (Optional)
+                <Text en={"Landmark (Optional)"}/>
               </label>
               <input
                 type="text"
@@ -196,7 +203,7 @@ export const CheckoutPage: React.FC = () => {
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  City *
+                  <Text en={"City *"}/>
                 </label>
                 <input
                   type="text"
@@ -211,7 +218,7 @@ export const CheckoutPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  State *
+                  <Text en={"State *"}/>
                 </label>
                 <select
                   {...register('state')}
@@ -230,7 +237,7 @@ export const CheckoutPage: React.FC = () => {
 
               <div>
                 <label className="block text-xs font-semibold text-gray-700 mb-1">
-                  PIN Code (6 digits) *
+                  <Text en={"PIN Code (6 digits) *"}/>
                 </label>
                 <input
                   type="text"
@@ -248,7 +255,7 @@ export const CheckoutPage: React.FC = () => {
             {/* Delivery Instructions */}
             <div>
               <label className="block text-xs font-semibold text-gray-700 mb-1">
-                Order Notes / Gift Message (Optional)
+                <Text en={"Order Notes / Gift Message (Optional)"}/>
               </label>
               <textarea
                 rows={2}
@@ -264,7 +271,7 @@ export const CheckoutPage: React.FC = () => {
                 disabled={isSubmitting}
                 className="w-full py-4 bg-brand-maroon hover:bg-brand-maroon-dark text-white rounded text-sm font-semibold tracking-wide shadow-luxury flex items-center justify-center space-x-2 transition-colors disabled:opacity-50"
               >
-                <span>{isSubmitting ? 'Placing Order Request...' : 'Submit Order Request (No Payment Now)'}</span>
+                <span>{isSubmitting ? 'Placing Order Request...' : display?.ready?<Text en={"Place order · Show GPay QR"}/>:<Text en={"Submit request without payment"}/>}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             </div>
@@ -315,9 +322,9 @@ export const CheckoutPage: React.FC = () => {
                 </span>
               </div>
               <div className="flex justify-between text-sm font-bold text-brand-charcoal pt-2 border-t border-gray-200">
-                <span>Total Amount Due on Confirmation</span>
+                <span><Text en={"Order total"}/></span>
                 <span className="text-brand-maroon">
-                  {formatInr(cart.subtotalPaise + cart.shippingEstimatePaise)}
+                  {formatInr(cart.subtotalPaise + cart.shippingEstimatePaise-saving-points*100)}
                 </span>
               </div>
             </div>
@@ -331,7 +338,7 @@ export const CheckoutPage: React.FC = () => {
             <ol className="list-decimal list-inside space-y-1 text-[11px]">
               <li>We check handloom weaving inventory.</li>
               <li>A stylist confirms order details with you on WhatsApp.</li>
-              <li>You pay securely via direct bank transfer or UPI.</li>
+              <li>Only pay using the GPay QR on your order page.</li>
               <li>Saree is dispatched with live tracking details.</li>
             </ol>
           </div>

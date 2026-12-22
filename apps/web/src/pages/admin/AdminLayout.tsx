@@ -15,6 +15,7 @@ const links=[
   ['Roles & permissions','/admin/roles','roles.manage|permissions.manage',KeyRound],
   ['Analytics','/admin/analytics','analytics.view',BarChart3],
   ['Audit log','/admin/audit','audit.read',FileText],
+  ['Business desk','/admin/business','dashboard.view',BarChart3],
   ['Store settings','/admin/settings','settings.manage',Settings]
 ] as const;
 export function AdminLayout() {
