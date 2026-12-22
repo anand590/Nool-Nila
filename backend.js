@@ -85,8 +85,8 @@ export async function handle(request, env, path, products, allProducts, categori
           confirmedOrders:count('CONFIRMED'),processingOrders:count('PROCESSING'),shippedOrders:count('SHIPPED'),deliveredOrders:count('DELIVERED'),
           lowStockCount:low.n,totalProducts:hasPermission(user,'catalog.read')?products.length:0,recentOrders:recent};
         if(hasPermission(user,'users.read')) {
-          const u=await one("SELECT COUNT(*) AS total,SUM(CASE WHEN status='ACTIVE' THEN 1 ELSE 0 END) AS active FROM users");
-          stats.users={total:u.total,active:u.active || 0};
+          const u=await one("SELECT COUNT(*) AS total,SUM(CASE WHEN status='ACTIVE' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status='PENDING' THEN 1 ELSE 0 END) AS pending FROM users");
+          stats.users={total:u.total,active:u.active || 0,pending:u.pending || 0};
         }
         if(hasPermission(user,'audit.read')) {
           const a=await one("SELECT COUNT(*) AS n FROM audit_logs WHERE action='login.failed' AND created_at>=?",new Date(Date.now()-86400000).toISOString());

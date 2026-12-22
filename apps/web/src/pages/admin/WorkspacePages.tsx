@@ -27,10 +27,14 @@ export function Overview() {
     ...(can('catalog.read')?[['stock','Low stock','lowStockCount','/admin/products']]:[])
   ];
   if(can('users.read') && data?.users) cards.push(['users','Total users','users.total','/admin/users']);
+  if(can('users.read') && data?.users) cards.push(
+    ['active-users','Active users','users.active','/admin/users?status=ACTIVE'],
+    ['pending-users','Pending approval','users.pending','/admin/users?status=PENDING']
+  );
   const shown=cards.filter(c=>!prefs?.widgets?.length||prefs.widgets.includes(c[0]));
   return <div className="space-y-6"><div><h1 className="font-serif text-3xl font-bold">Welcome, {user?.name}</h1><p>Live boutique workspace overview.</p></div>
     <Feedback error={error} loading={isLoading}/>
-    <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">{shown.map(([key,label,metric,href])=><Link key={key} to={href} className={box}><p className="text-sm text-stone-600">{label}</p><strong className="text-3xl">{(metric==='users.total'?data?.users?.total:data?.[metric]) ?? '—'}</strong></Link>)}</div>
+    <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">{shown.map(([key,label,metric,href])=><Link key={key} to={href} className={box}><p className="text-sm text-stone-600">{label}</p><strong className="text-3xl">{(metric.startsWith('users.')?data?.users?.[metric.slice(6)]:data?.[metric]) ?? '—'}</strong></Link>)}</div>
     <div className={box}><h2 className="font-bold">Recent requests</h2>{data?.recentOrders?.length?data.recentOrders.map((o:any)=><Link key={o.id} to="/admin/orders" className="block border-b py-2">{o.orderNumber} · {o.status}</Link>):<p>No requests available.</p>}</div>
     <div className="flex flex-wrap gap-3">{can('analytics.view')&&<Link className={btn} to="/admin/analytics">Explore analytics</Link>}{can('users.read')&&<Link className={btn} to="/admin/users">Manage users</Link>}</div>
     {can('notifications.manage')&&<form className={box} onSubmit={async e=>{e.preventDefault();const form=e.currentTarget;try{await fetchApi('/admin/notifications',{method:'POST',body:JSON.stringify({message:new FormData(form).get('message')})});form.reset();alert('Announcement sent.');}catch(err:any){alert(err.message);}}}><label>Store announcement <input required maxLength={500} name="message" className={field}/></label> <button className={btn}>Send</button></form>}
@@ -40,9 +44,10 @@ export function Overview() {
     </details></div>;
 }export function UsersPage() {
   const qc=useQueryClient(),{can,user}=useAuth();
+  const [initialFilters]=useSearchParams();
   const [attested,setAttested]=useState(false);
   const [checked,setChecked]=useState<string[]>([]);
-  const [search,setSearch]=useState(''),[debounced,setDebounced]=useState(''),[role,setRole]=useState(''),[status,setStatus]=useState(''),[page,setPage]=useState(1),[sort,setSort]=useState('created');
+  const [search,setSearch]=useState(''),[debounced,setDebounced]=useState(''),[role,setRole]=useState(''),[status,setStatus]=useState(initialFilters.get('status')||''),[page,setPage]=useState(1),[sort,setSort]=useState('created');
   const [selected,setSelected]=useState<any>(null),[message,setMessage]=useState(''),[invite,setInvite]=useState(false),[name,setName]=useState(''),[email,setEmail]=useState(''),[roles,setRoles]=useState<string[]>([]);
   const [from,setFrom]=useState(''),[to,setTo]=useState('');
   React.useEffect(()=>{const timer=setTimeout(()=>setDebounced(search),300);return ()=>clearTimeout(timer);},[search]);
@@ -75,7 +80,8 @@ export function Overview() {
       <select className={field} value={selected.status} onChange={e=>setSelected({...selected,status:e.target.value})}>{['ACTIVE','PENDING','SUSPENDED','DEACTIVATED'].map(s=><option key={s}>{s}</option>)}</select>
       {can('roles.manage')&&<fieldset><legend>Roles</legend>{roleList?.map((r:any)=><label key={r.id} className="flex gap-2"><input type="checkbox" checked={roles.includes(r.id)} onChange={e=>setRoles(e.target.checked?[...roles,r.id]:roles.filter(x=>x!==r.id))}/>{r.name}</label>)}</fieldset>}
       {user?.roles?.includes('SUPER_ADMIN')&&selected.status==='ACTIVE'&&!selected.emailVerified&&<label className="flex gap-2"><input type="checkbox" checked={attested} onChange={e=>setAttested(e.target.checked)}/> I independently verified this person’s email ownership.</label>}
-      <button className={btn} onClick={()=>{if(confirm('Save changes to this account?')) void mutate('/admin/users/'+selected.id,'PATCH',{name,status:selected.status,identityVerified:attested});}}>Save account</button>
+      {can('users.update')&&selected.status==='PENDING'&&<button className={btn} onClick={()=>{if(confirm('Approve this account for sign-in? Email ownership will remain unverified.'))void mutate('/admin/users/'+selected.id,'PATCH',{name,status:'ACTIVE',approveAccount:true});}}>Approve account</button>}
+      {can('users.update')&&<button className={btn} onClick={()=>{if(confirm('Save changes to this account?')) void mutate('/admin/users/'+selected.id,'PATCH',{name,status:selected.status,identityVerified:attested});}}>Save account</button>}
       {can('roles.manage')&&<button className={btn} onClick={()=>{if(confirm('Change this user’s roles?')) void mutate('/admin/users/'+selected.id+'/roles','PUT',{roles});}}>Save roles</button>}
       {can('users.update')&&<button className="underline" onClick={()=>{if(confirm('Revoke all sessions for this account?'))void mutate('/admin/users/'+selected.id+'/sessions/revoke','POST',{});}}>Revoke sessions</button>}
       {can('audit.read')&&<Link className="underline" to={'/admin/audit?user='+selected.id}>Activity history</Link>} <button onClick={()=>setSelected(null)}>Close</button></section>}

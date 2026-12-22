@@ -173,6 +173,7 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
       const user=await s('SELECT * FROM users WHERE email=?',email).first();
       // Use a valid dummy bcrypt hash for unknown accounts.
       const match=await passwordMatches(body.password,user?.password_hash || '$2b$10$go4AWb1Vf.ZOcXmv1khDYu/R8qB0ZYkmSIj6FWKdKjrCyQr4avnD2');
+      if (user && match && user.status==='PENDING') fail(403,'Your account is awaiting boutique approval or email verification.');
       if (!user || !match || user.status!=='ACTIVE') {
         await log(user,'login.failed','user',user?.id,'denied');
         fail(401,'Invalid credentials or inactive account.');
@@ -231,7 +232,7 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
       if (!env.RESEND_API_KEY || !env.MAIL_FROM) fail(503,'Email delivery is unavailable.');
       const user=await s('SELECT * FROM users WHERE email=?',email).first();
       const verify=path==='auth/resend-verification';
-      if (user && (verify ? user.status==='PENDING' : user.status==='ACTIVE')) {
+      if (user && (verify ? (user.status==='PENDING' || user.status==='ACTIVE' && !user.email_verified_at) : user.status==='ACTIVE' && !!user.email_verified_at)) {
         const invite=verify && await s("SELECT hash FROM auth_tokens WHERE user_id=? AND purpose='invite' LIMIT 1",user.id).first();
         await sendToken(req,env,user,invite?'invite':verify?'verify':'reset');
       }
@@ -247,7 +248,7 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
       const ph=purpose==='reset' ? await passwordHash(body.password) : null;
       const claim=await s('UPDATE auth_tokens SET used_at=? WHERE hash=? AND used_at IS NULL AND expires>?',t,tokenHash,t).run();
       if (!claim.meta.changes) fail(400,'Invalid or expired link.');
-      if (purpose==='verify') await s("UPDATE users SET status='ACTIVE',email_verified_at=? WHERE id=? AND status='PENDING'",now(),token.user_id).run();
+      if (purpose==='verify') await s("UPDATE users SET status='ACTIVE',email_verified_at=? WHERE id=? AND status IN ('PENDING','ACTIVE')",now(),token.user_id).run();
       else await db.batch([
         token.purpose==='invite' ? s("UPDATE users SET password_hash=?,status='ACTIVE',email_verified_at=? WHERE id=? AND status='PENDING'",ph,now(),token.user_id) : s("UPDATE users SET password_hash=? WHERE id=? AND status='ACTIVE'",ph,token.user_id),
         s('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL',t,token.user_id)
@@ -363,15 +364,17 @@ async function management(req,env,path,method,body,actor,log,baseProducts) {
     if (!canManageTarget(actor,target) || actor.id===target.id) fail(403,'This account cannot be modified.');
     const status=method==='DELETE'?'DEACTIVATED':body.status || target.status;
     if (!['ACTIVE','PENDING','SUSPENDED','DEACTIVATED'].includes(status)) fail(400,'Invalid account status.');
-    const attest=status==='ACTIVE' && target.status==='PENDING' && !target.email_verified_at;
-    if (attest && !(actor.roles.includes('SUPER_ADMIN') && body.identityVerified===true)) fail(400,'Email verification or Super Admin identity attestation is required.');
+    const attest=status==='ACTIVE' && target.status==='PENDING' && !target.email_verified_at && body.identityVerified===true;
+    const approve=status==='ACTIVE' && target.status==='PENDING' && !target.email_verified_at;
+    if (attest && !actor.roles.includes('SUPER_ADMIN')) fail(403,'Only a Super Admin can attest email ownership.');
+    if (approve && !attest && !(body.approveAccount===true && !env.RESEND_API_KEY && target.roles.length===1 && target.roles[0]==='USER')) fail(400,'Email verification or explicit approval of an ordinary user is required.');
     const name=typeof body.name==='string' ? body.name.trim() : target.name;
     if (name.length<2 || name.length>100) fail(400,'Invalid name.');
     await db.batch([
       s('UPDATE users SET name=?,status=?,email_verified_at=CASE WHEN ?=1 THEN ? ELSE email_verified_at END WHERE id=?',name,status,attest?1:0,now(),target.id),
       ...(status!=='ACTIVE' ? [s('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL',Date.now(),target.id)] : [])
     ]);
-    await log(actor,'user.update','user',target.id,'success',{status,identityAttested:attest});
+    await log(actor,'user.update','user',target.id,'success',{status,identityAttested:attest,manualApproval:approve&&!attest});
     await notify(db,target.id,'account','Your account details or status were updated.','high');
     return ok(publicUser(await loadUser(db,target.id)));
   }
