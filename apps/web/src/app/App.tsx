@@ -11,7 +11,7 @@ import { WhatsAppButton } from '../components/ui/WhatsAppButton';
 import { HomePage } from '../pages/HomePage';
 import { ShopPage } from '../pages/ShopPage';
 import { CollectionPage } from '../pages/CollectionPage';
-const ProductDetailPage=React.lazy(()=>import('../pages/ProductDetailPage').then(m=>({default:m.ProductDetailPage})));
+import { ProductDetailPage } from '../pages/ProductDetailPage';
 import { CartPage } from '../pages/CartPage';
 const CheckoutPage=React.lazy(()=>import('../pages/CheckoutPage').then(m=>({default:m.CheckoutPage})));
 import { OrderConfirmationPage } from '../pages/OrderConfirmationPage';
@@ -68,7 +68,7 @@ const StorefrontLayout: React.FC = () => {
 
 export const App: React.FC = () => {
   return (
-    <React.Suspense fallback={<p role="status" className="p-8">Loading workspace…</p>}><Routes>
+    <React.Suspense fallback={<p role="status" className="p-8">Loading page…</p>}><Routes>
       {/* Customer Storefront Routes */}
       <Route element={<StorefrontLayout />}>
         <Route path="/" element={<HomePage />} />

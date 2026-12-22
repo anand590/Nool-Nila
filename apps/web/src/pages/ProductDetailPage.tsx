@@ -45,7 +45,7 @@ export const ProductDetailPage: React.FC = () => {
   // Accordion state
   const [openAccordion, setOpenAccordion] = useState<string | null>('desc');
 
-  const { data, isLoading, isError } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['product', slug],
     queryFn: async () => {
       const res = await fetchApi<{ product: ProductDto; relatedProducts: ProductDto[] }>(`/products/${slug}`);
@@ -69,7 +69,19 @@ export const ProductDetailPage: React.FC = () => {
     );
   }
 
-  if (isError || !data?.product) {
+  if (isError && !data?.product && (error as Error & {status?: number}).status !== 404) {
+    return (
+      <div role="alert" className="py-20 text-center space-y-4">
+        <h1 className="font-serif text-2xl">We couldn’t load this saree</h1>
+        <button disabled={isFetching} onClick={() => void refetch()} className="rounded bg-brand-maroon px-5 py-3 text-white">
+          {isFetching ? 'Loading…' : 'Try again'}
+        </button>
+        <Link to="/shop" className="block underline">Browse all sarees</Link>
+      </div>
+    );
+  }
+
+  if (!data?.product) {
     return (
       <div className="max-w-7xl mx-auto px-4 py-20 text-center space-y-4">
         <h1 className="font-serif text-3xl font-bold text-brand-charcoal">Saree Not Found</h1>
