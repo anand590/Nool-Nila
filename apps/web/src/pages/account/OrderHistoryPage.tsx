@@ -142,7 +142,7 @@ export const OrderHistoryPage: React.FC = () => {
                   Delivery to: <strong>{order.shippingCity}, {order.shippingState} ({order.shippingPostalCode})</strong>
                 </span>
 
-                <a
+                {whatsappNumber && <a
                   href={buildWhatsAppLink(
                     whatsappNumber,
                     `Hello Nool & Nila! I would like to check the status of my order request ${order.orderNumber}.`
@@ -153,7 +153,7 @@ export const OrderHistoryPage: React.FC = () => {
                 >
                   <MessageCircle className="w-3.5 h-3.5" />
                   <span>Ask on WhatsApp</span>
-                </a>
+                </a>}
               </div>
             </div>
           ))}

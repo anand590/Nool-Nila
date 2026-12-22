@@ -1,3 +1,4 @@
+import {useStoreSettings} from '../../hooks/useStoreSettings';
 import {Text} from '../../language';
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { formatInr, STORE_DEFAULTS } from '@nool-and-nila/shared';
 
 export const CartDrawer: React.FC = () => {
   const { cart, isCartOpen, closeCart, updateQuantity, removeFromCart, getWhatsAppEnquiryUrl } = useCart();
+  const {whatsappNumber,freeShippingThresholdPaise}=useStoreSettings();
   const navigate = useNavigate();
 
   if (!isCartOpen) return null;
@@ -29,9 +31,9 @@ export const CartDrawer: React.FC = () => {
     navigate('/checkout');
   };
 
-  const freeThreshold = STORE_DEFAULTS.FREE_SHIPPING_THRESHOLD_PAISE;
+  const freeThreshold = freeShippingThresholdPaise;
   const currentSubtotal = cart?.subtotalPaise || 0;
-  const freeShippingProgress = Math.min(100, Math.round((currentSubtotal / freeThreshold) * 100));
+  const freeShippingProgress = !freeThreshold ? 100 : Math.min(100, Math.round((currentSubtotal / freeThreshold) * 100));
 
   return (
     <div className="fixed inset-0 z-50 overflow-hidden">
@@ -108,7 +110,7 @@ export const CartDrawer: React.FC = () => {
               </div>
             ) : (
               cart.items.map((item) => {
-                const mainImage = item.product.images[0]?.url || '/images/sarees/default.jpg';
+                const mainImage = item.product.images[0]?.url || '/images/sarees/default.svg';
                 const unitPrice = item.variant?.pricePaise ?? item.product.pricePaise;
 
                 return (
@@ -222,13 +224,13 @@ export const CartDrawer: React.FC = () => {
                 </button>
 
                 {/* Pathway A: WhatsApp Direct Enquiry */}
-                <button
+                {whatsappNumber && <button
                   onClick={handleWhatsAppEnquiry}
                   className="w-full flex items-center justify-center space-x-2 py-2.5 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs font-semibold transition-colors"
                 >
                   <MessageCircle className="w-4 h-4 text-emerald-300" />
-                  <span>Enquire & Reserve via WhatsApp</span>
-                </button>
+                  <span>Enquire on WhatsApp</span>
+                </button>}
               </div>
 
               <p className="text-[10px] text-center text-gray-500">

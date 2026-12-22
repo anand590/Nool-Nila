@@ -21,7 +21,7 @@ function pick(p: any) {
     name: p.name,
     slug: p.slug,
     fabric: p.fabric,
-    img: p.images[0]?.url,
+    img: p.images[0]?.url || '/images/sarees/default.svg',
     color: p.color,
     price: p.pricePaise,
     weave: p.weave,
@@ -288,7 +288,7 @@ export function ProductExtras({ p }: { p: any }) {
             <div className="relative overflow-hidden max-w-sm mx-auto">
               <img src={portrait} className="w-full" alt="Your portrait" />
               <img
-                src={p.images[0]?.url}
+                src={p.images[0]?.url || '/images/sarees/default.svg'}
                 alt="Drape"
                 className="absolute"
                 style={{

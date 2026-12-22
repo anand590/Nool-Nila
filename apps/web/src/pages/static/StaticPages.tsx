@@ -1,6 +1,6 @@
 import React from 'react';
 import { ShieldCheck, Truck, RotateCcw, HeartHandshake, MapPin, Mail, Phone, MessageCircle } from 'lucide-react';
-import { STORE_DEFAULTS } from '@nool-and-nila/shared';
+import { formatInr } from '@nool-and-nila/shared';
 import { useStoreSettings } from '../../hooks/useStoreSettings';
 
 export const AboutPage: React.FC = () => {
@@ -50,7 +50,7 @@ export const AboutPage: React.FC = () => {
           <div className="p-5 bg-white rounded-xl border border-brand-beige space-y-2">
             <h3 className="font-serif font-bold text-brand-charcoal text-base">Personalized Curation</h3>
             <p className="text-xs text-gray-600">
-              We treat saree buying as a sacred ritual. Our WhatsApp concierge guides you through draping, color selection, and heirloom care.
+              We treat saree buying as a sacred ritual. Explore fabric details, colours and care instructions on each saree page.
             </p>
           </div>
         </div>
@@ -78,53 +78,18 @@ export const ContactPage: React.FC = () => {
         </p>
       </div>
 
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        <div className="p-6 bg-white rounded-xl border border-brand-beige text-center space-y-2 shadow-sm">
-          <div className="w-12 h-12 mx-auto rounded-full bg-emerald-50 text-emerald-700 flex items-center justify-center">
-            <MessageCircle className="w-6 h-6" />
-          </div>
-          <h3 className="font-serif font-bold text-brand-charcoal">WhatsApp Concierge</h3>
-          <p className="text-xs text-gray-500">Live natural-light videos & styling</p>
-          <a
-            href={`https://wa.me/${whatsappNumber}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="inline-block text-xs font-bold text-emerald-800 hover:underline pt-2"
-          >
-            +{whatsappNumber}
-          </a>
-        </div>
-
-        <div className="p-6 bg-white rounded-xl border border-brand-beige text-center space-y-2 shadow-sm">
-          <div className="w-12 h-12 mx-auto rounded-full bg-brand-ivory text-brand-maroon flex items-center justify-center">
-            <Mail className="w-6 h-6" />
-          </div>
-          <h3 className="font-serif font-bold text-brand-charcoal">Email Support</h3>
-          <p className="text-xs text-gray-500">Responses within 24 hours</p>
-          <a
-            href={`mailto:${supportEmail}`}
-            className="inline-block text-xs font-bold text-brand-maroon hover:underline pt-2"
-          >
-            {supportEmail}
-          </a>
-        </div>
-
-        <div className="p-6 bg-white rounded-xl border border-brand-beige text-center space-y-2 shadow-sm">
-          <div className="w-12 h-12 mx-auto rounded-full bg-brand-ivory text-brand-maroon flex items-center justify-center">
-            <MapPin className="w-6 h-6" />
-          </div>
-          <h3 className="font-serif font-bold text-brand-charcoal">Boutique Studio</h3>
-          <p className="text-xs text-gray-500">By private appointment only</p>
-          <p className="text-xs font-medium text-brand-charcoal pt-2">
-            Besant Nagar, Chennai, Tamil Nadu
-          </p>
-        </div>
+      <div className="flex flex-wrap justify-center gap-4">
+        {whatsappNumber && <a className="p-4 rounded-xl bg-white" href={'https://wa.me/'+whatsappNumber}>WhatsApp +{whatsappNumber}</a>}
+        {supportEmail && <a className="p-4 rounded-xl bg-white" href={'mailto:'+supportEmail}>{supportEmail}</a>}
+        {supportPhone && <a className="p-4 rounded-xl bg-white" href={'tel:'+supportPhone}>{supportPhone}</a>}
+        {!supportPhone && !supportEmail && !whatsappNumber && <p>Direct enquiries are currently unavailable. <a className="underline" href="/account/orders">Check your orders</a></p>}
       </div>
     </div>
   );
 };
 
 export const ShippingPolicyPage: React.FC = () => {
+  const {freeShippingThresholdPaise,standardShippingFeePaise}=useStoreSettings();
   return (
     <div className="max-w-3xl mx-auto px-4 py-16 space-y-6">
       <h1 className="font-serif text-3xl font-bold text-brand-charcoal">Shipping & Delivery Policy</h1>
@@ -133,7 +98,7 @@ export const ShippingPolicyPage: React.FC = () => {
           <strong>Pan-India Delivery:</strong> We ship to all serviceable PIN codes throughout India via insured express courier partners (Blue Dart, Delhivery, DTDC).
         </p>
         <p>
-          <strong>Shipping Charges:</strong> Orders of ₹5,000 and above qualify for complimentary insured delivery. For orders below ₹5,000, a standard courier fee of ₹250 is applied.
+          <strong>Shipping Charges:</strong> Orders of {formatInr(freeShippingThresholdPaise)} and above qualify for complimentary insured delivery. For orders below {formatInr(freeShippingThresholdPaise)}, a standard courier fee of {formatInr(standardShippingFeePaise)} is applied.
         </p>
         <p>
           <strong>Dispatch Time:</strong> Ready-to-ship handloom sarees are carefully steamed, inspected, wrapped in muslin cloth, and dispatched within 1–2 business days of order confirmation.
@@ -155,7 +120,7 @@ export const ReturnsPolicyPage: React.FC = () => {
           <strong>Authenticity Guarantee:</strong> Every Nool & Nila pure silk saree is Silk Mark certified. Because our sarees are handcrafted on manual pit-looms, slight variations in weft texture, selvage finish, and color slubs are not defects—they are the authentic hallmarks of genuine handloom artistry.
         </p>
         <p>
-          <strong>Exchange Eligibility:</strong> If your saree arrives with an unexpected manufacturing flaw or damage during transit, please notify us within <strong>7 days</strong> of delivery on WhatsApp or email with unboxing photos/videos.
+          <strong>Exchange Eligibility:</strong> If your saree arrives with an unexpected manufacturing flaw or damage during transit, please notify us within <strong>7 days</strong> of delivery through the available contact channels with unboxing photos/videos.
         </p>
         <p>
           <strong>Condition for Return:</strong> The saree must be unworn, unwashed, with all original tags, Silk Mark labels, and packaging intact. Sarees with custom stitched blouses or personalized falls/hemming cannot be returned.

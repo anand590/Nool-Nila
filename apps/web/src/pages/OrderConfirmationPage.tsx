@@ -18,7 +18,7 @@ export const OrderConfirmationPage: React.FC = () => {
   const customerName = order?.customerName || 'Valued Patron';
 
   const whatsappMessage = buildOrderEnquiryMessage(orderNumber, customerName);
-  const whatsappUrl = location.state?.whatsAppUrl || buildWhatsAppLink(whatsappNumber, whatsappMessage);
+  const whatsappUrl = buildWhatsAppLink(whatsappNumber, whatsappMessage);
 
   return (
     <div className="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-16 space-y-10">
@@ -42,7 +42,7 @@ export const OrderConfirmationPage: React.FC = () => {
         </p>
 
         {id&&<Pay id={id}/>}
-        <div className="pt-4 max-w-md mx-auto space-y-2">
+        {whatsappNumber && <div className="pt-4 max-w-md mx-auto space-y-2">
           <a
             href={whatsappUrl}
             target="_blank"
@@ -55,7 +55,7 @@ export const OrderConfirmationPage: React.FC = () => {
           <p className="text-[11px] text-gray-400">
             Click to send your reference number to our team on WhatsApp for priority verification.
           </p>
-        </div>
+        </div>}
       </div>
 
       {/* Next Steps Timeline */}

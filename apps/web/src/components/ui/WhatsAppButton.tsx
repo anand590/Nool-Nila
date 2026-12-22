@@ -18,6 +18,7 @@ export const WhatsAppButton: React.FC<WhatsAppButtonProps> = ({
 }) => {
   const { whatsappNumber } = useStoreSettings();
   const [showTooltip, setShowTooltip] = useState(false);
+  if(!whatsappNumber) return null;
   const whatsappUrl = buildWhatsAppLink(whatsappNumber, message);
 
   if (variant === 'inline') {

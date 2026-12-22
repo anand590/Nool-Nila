@@ -1,3 +1,4 @@
+import {useStoreSettings} from '../hooks/useStoreSettings';
 import {Text} from '../language';
 import React from 'react';
 import { Link, useNavigate } from 'react-router-dom';
@@ -7,6 +8,7 @@ import { ShoppingBag, ArrowRight, Trash2, Plus, Minus, MessageCircle, Truck } fr
 
 export const CartPage: React.FC = () => {
   const { cart, updateQuantity, removeFromCart, getWhatsAppEnquiryUrl } = useCart();
+  const {whatsappNumber,freeShippingThresholdPaise}=useStoreSettings();
   const navigate = useNavigate();
 
   const handleWhatsAppEnquiry = async () => {
@@ -44,9 +46,9 @@ export const CartPage: React.FC = () => {
     );
   }
 
-  const freeThreshold = STORE_DEFAULTS.FREE_SHIPPING_THRESHOLD_PAISE;
+  const freeThreshold = freeShippingThresholdPaise;
   const currentSubtotal = cart.subtotalPaise;
-  const freeShippingProgress = Math.min(100, Math.round((currentSubtotal / freeThreshold) * 100));
+  const freeShippingProgress = !freeThreshold ? 100 : Math.min(100, Math.round((currentSubtotal / freeThreshold) * 100));
 
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -83,7 +85,7 @@ export const CartPage: React.FC = () => {
         {/* Cart Items List */}
         <div className="lg:col-span-8 divide-y divide-brand-beige bg-white rounded-xl border border-brand-beige p-6">
           {cart.items.map((item) => {
-            const mainImage = item.product.images[0]?.url || '/images/sarees/default.jpg';
+            const mainImage = item.product.images[0]?.url || '/images/sarees/default.svg';
             const unitPrice = item.variant?.pricePaise ?? item.product.pricePaise;
 
             return (
@@ -199,13 +201,13 @@ export const CartPage: React.FC = () => {
               </button>
 
               {/* Pathway A Button */}
-              <button
+              {whatsappNumber && <button
                 onClick={handleWhatsAppEnquiry}
                 className="w-full py-3 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs font-semibold shadow-sm flex items-center justify-center space-x-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-emerald-200" />
-                <span>Enquire & Reserve on WhatsApp</span>
-              </button>
+                <span>Enquire on WhatsApp</span>
+              </button>}
             </div>
 
             <div className="text-[11px] text-gray-500 leading-relaxed pt-2">

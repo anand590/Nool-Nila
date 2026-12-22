@@ -306,7 +306,7 @@ export const ShopPage: React.FC = () => {
                 No matching sarees found
               </p>
               <p className="text-xs text-gray-500 max-w-sm mx-auto">
-                Try adjusting your search criteria, clearing specific filters, or consulting directly with our stylist on WhatsApp.
+                Try adjusting your search criteria, or clearing specific filters.
               </p>
               <button
                 onClick={clearAllFilters}

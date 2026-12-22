@@ -287,7 +287,7 @@ export const CheckoutPage: React.FC = () => {
 
             <div className="divide-y divide-gray-100 max-h-80 overflow-y-auto pr-1">
               {cart.items.map((item) => {
-                const img = item.product.images[0]?.url || '/images/sarees/default.jpg';
+                const img = item.product.images[0]?.url || '/images/sarees/default.svg';
                 const unitPrice = item.variant?.pricePaise ?? item.product.pricePaise;
 
                 return (
@@ -337,7 +337,7 @@ export const CheckoutPage: React.FC = () => {
             </div>
             <ol className="list-decimal list-inside space-y-1 text-[11px]">
               <li>We check handloom weaving inventory.</li>
-              <li>A stylist confirms order details with you on WhatsApp.</li>
+              <li>The boutique reviews your order details.</li>
               <li>Only pay using the GPay QR on your order page.</li>
               <li>Saree is dispatched with live tracking details.</li>
             </ol>

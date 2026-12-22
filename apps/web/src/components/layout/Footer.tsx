@@ -1,11 +1,11 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { MessageCircle, Mail, Phone, MapPin, Sparkles, ShieldCheck } from 'lucide-react';
-import { STORE_DEFAULTS } from '@nool-and-nila/shared';
+import { formatInr } from '@nool-and-nila/shared';
 import { useStoreSettings } from '../../hooks/useStoreSettings';
 
 export const Footer: React.FC = () => {
-  const { whatsappNumber, supportEmail, storeName, tagline, freeShippingThresholdPaise } = useStoreSettings();
+  const { whatsappNumber, supportPhone, supportEmail, storeName, tagline, freeShippingThresholdPaise } = useStoreSettings();
   return (
     <footer className="bg-brand-charcoal text-brand-ivory pt-16 pb-8 border-t-2 border-brand-gold/30">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -109,33 +109,12 @@ export const Footer: React.FC = () => {
             </ul>
           </div>
 
-          {/* WhatsApp & Concierge */}
-          <div className="space-y-3">
-            <h4 className="text-sm font-semibold tracking-wider uppercase text-brand-gold font-serif">
-              Personal Concierge
-            </h4>
-            <p className="text-xs text-brand-ivory/70 leading-relaxed">
-              Need video consultation or assistance with matching blouse fabrics? Connect with our boutique stylist directly.
-            </p>
-            <div className="space-y-2 text-xs text-brand-ivory/90 pt-1">
-              <a
-                href={`https://wa.me/${whatsappNumber}?text=${encodeURIComponent(`Hello ${storeName}! I would like to consult with a saree stylist.`)}`}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="inline-flex items-center space-x-2 px-3.5 py-2 bg-emerald-800/80 hover:bg-emerald-700 text-white rounded transition-colors"
-              >
-                <MessageCircle className="w-4 h-4 text-emerald-300" />
-                <span className="font-medium">WhatsApp: +{whatsappNumber}</span>
-              </a>
-              <div className="flex items-center space-x-2 text-brand-ivory/70 pt-1">
-                <Mail className="w-3.5 h-3.5 text-brand-gold" />
-                <span>{supportEmail}</span>
-              </div>
-              <div className="flex items-center space-x-2 text-brand-ivory/70">
-                <MapPin className="w-3.5 h-3.5 text-brand-gold" />
-                <span>Boutique Studio • Chennai & Pan-India</span>
-              </div>
-            </div>
+          <div className="space-y-3 text-sm">
+            <h4 className="font-serif uppercase text-brand-gold">Customer care</h4>
+            {whatsappNumber && <a className="block" href={`https://wa.me/${whatsappNumber}`}>WhatsApp +{whatsappNumber}</a>}
+            {supportEmail && <a className="block break-all" href={'mailto:'+supportEmail}>{supportEmail}</a>}
+            {supportPhone && <a className="block" href={'tel:'+supportPhone}>{supportPhone}</a>}
+            <Link className="block underline" to="/account/orders">View your orders</Link>
           </div>
         </div>
 
@@ -143,7 +122,7 @@ export const Footer: React.FC = () => {
         <div className="pt-8 flex flex-col md:flex-row items-center justify-between text-xs text-brand-ivory/60 space-y-4 md:space-y-0">
           <p>© {new Date().getFullYear()} Nool & Nila. All rights reserved. Handwoven with pride in India.</p>
           <div className="flex items-center space-x-6 text-brand-gold/80">
-            <span>Free Shipping Above ₹5,000</span>
+            <span>Free Shipping from {formatInr(freeShippingThresholdPaise)}</span>
             <span>•</span>
             <span>Handloom Verification Guaranteed</span>
             <span>•</span>

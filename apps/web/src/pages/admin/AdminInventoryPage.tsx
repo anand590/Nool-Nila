@@ -45,7 +45,7 @@ export const AdminInventoryPage: React.FC = () => {
     },
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-inventory'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
+      for(const key of ['admin-products','workspace','products','product']) queryClient.invalidateQueries({queryKey:[key]});
       queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
       setIsAdjustModalOpen(false);
       alert('Stock successfully adjusted and logged in audit history.');
@@ -91,7 +91,7 @@ export const AdminInventoryPage: React.FC = () => {
         <div className="p-6 border-b border-gray-200 flex justify-between items-center">
           <h2 className="font-serif text-lg font-bold text-brand-charcoal">Current Saree Stock Levels</h2>
           <span className="text-xs text-gray-500">
-            Low stock threshold: <strong>3 pieces</strong>
+            Low stock threshold: <strong>{data?.lowStockThreshold ?? 3} pieces</strong>
           </span>
         </div>
 
@@ -117,8 +117,8 @@ export const AdminInventoryPage: React.FC = () => {
                   <td colSpan={6} className="px-6 py-8 text-center text-gray-400">No products found.</td>
                 </tr>
               ) : (
-                data.products.map((p) => {
-                  const isLow = p.stockQuantity <= (data.lowStockThreshold || 3);
+                data.products.slice().sort((a,b)=>a.stockQuantity-b.stockQuantity).map((p) => {
+                  const isLow = p.stockQuantity <= (data.lowStockThreshold ?? 3);
                   return (
                     <tr key={p.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-6 py-4 font-semibold text-brand-charcoal">{p.name}</td>
@@ -133,7 +133,7 @@ export const AdminInventoryPage: React.FC = () => {
                         {isLow ? (
                           <span className="inline-flex items-center space-x-1 px-2.5 py-0.5 rounded-full text-[10px] font-bold bg-red-50 text-red-700 border border-red-200">
                             <AlertTriangle className="w-3 h-3" />
-                            <span>Low Stock Alert</span>
+                            <span>{p.stockQuantity===0?'Sold out':'Low Stock Alert'}</span>
                           </span>
                         ) : (
                           <span className="px-2.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-50 text-emerald-700">

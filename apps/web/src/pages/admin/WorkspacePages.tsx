@@ -24,7 +24,7 @@ export function Overview() {
   React.useEffect(()=>{if(prefs) setWidgets(prefs.widgets);},[prefs]);
   const cards=[
     ...(can('orders.read')||can('records.approve')?[['orders','Total requests','totalOrders','/admin/orders'],['tasks','Pending requests','pendingConfirmations','/admin/orders?status=PENDING_CONFIRMATION']]:[]),
-    ...(can('catalog.read')?[['stock','Low stock','lowStockCount','/admin/products']]:[])
+    ...(can('catalog.read')?[['stock','Low stock','lowStockCount',can('inventory.manage')?'/admin/inventory':'/admin/products']]:[])
   ];
   if(can('users.read') && data?.users) cards.push(['users','Total users','users.total','/admin/users']);
   if(can('users.read') && data?.users) cards.push(
@@ -34,6 +34,17 @@ export function Overview() {
   const shown=cards.filter(c=>!prefs?.widgets?.length||prefs.widgets.includes(c[0]));
   return <div className="space-y-6"><div><h1 className="font-serif text-3xl font-bold">Welcome, {user?.name}</h1><p>Live boutique workspace overview.</p></div>
     <Feedback error={error} loading={isLoading}/>
+    {data && <section className={box+' space-y-2 text-sm'}>
+      <h2 className="font-bold text-base">Store checks</h2>
+      {!data.factorEnabled && <p><Link className="underline" to="/account/settings">Set up two-step login</Link> with your authenticator app.</p>}
+      {data.contactConfigured===false && <p><Link className="underline" to="/admin/settings">Add a business contact</Link> to enable customer enquiries.</p>}
+      {data.emailDelivery===false && <p>Automated password reset emails are unavailable. Configure the mail sender and API key in Cloudflare.</p>}
+      {data.units!=null && <>
+        <p><Link className="underline" to="/admin/products">{data.totalProducts} published sarees</Link> · {data.units} units · {data.soldOut} sold out · {data.archived} archived</p>
+        <p>{data.singlePhoto} listings have fewer than two photos · {data.noVideo} have no video. Open Sarees to review cover photos and prices.</p>
+      </>}
+      {data.mediaBytes!=null && <p>Uploaded photos and videos in D1 · {(data.mediaBytes/1048576).toFixed(2)} MiB</p>}
+    </section>}
     <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">{shown.map(([key,label,metric,href])=><Link key={key} to={href} className={box}><p className="text-sm text-stone-600">{label}</p><strong className="text-3xl">{(metric.startsWith('users.')?data?.users?.[metric.slice(6)]:data?.[metric]) ?? '—'}</strong></Link>)}</div>
     <div className={box}><h2 className="font-bold">Recent requests</h2>{data?.recentOrders?.length?data.recentOrders.map((o:any)=><Link key={o.id} to="/admin/orders" className="block border-b py-2">{o.orderNumber} · {o.status}</Link>):<p>No requests available.</p>}</div>
     <div className="flex flex-wrap gap-3">{can('analytics.view')&&<Link className={btn} to="/admin/analytics">Explore analytics</Link>}{can('users.read')&&<Link className={btn} to="/admin/users">Manage users</Link>}</div>

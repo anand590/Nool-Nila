@@ -1,3 +1,5 @@
+import {useStoreSettings} from '../hooks/useStoreSettings';
+import {formatInr} from '@nool-and-nila/shared';
 import {Text} from '../language';
 import React from 'react';
 import { Link } from 'react-router-dom';
@@ -18,7 +20,7 @@ import {
 } from 'lucide-react';
 
 export const HomePage: React.FC = () => {
-  // Fetch featured sarees
+  const {whatsappNumber,freeShippingThresholdPaise}=useStoreSettings();
   const { data: featuredData, isLoading: isFeaturedLoading } = useQuery({
     queryKey: ['products', 'featured'],
     queryFn: async () => {
@@ -154,9 +156,9 @@ export const HomePage: React.FC = () => {
             <div className="w-12 h-12 mx-auto rounded-full bg-brand-ivory flex items-center justify-center text-brand-maroon">
               <MessageCircle className="w-6 h-6" />
             </div>
-            <h3 className="font-serif font-bold text-base text-brand-charcoal">WhatsApp Concierge</h3>
+            <h3 className="font-serif font-bold text-base text-brand-charcoal">{whatsappNumber ? "WhatsApp Concierge" : "Order tracking"}</h3>
             <p className="text-xs text-gray-600 leading-relaxed">
-              Request real-time video draping, custom blouse advice, or order assistance directly on WhatsApp.
+              {whatsappNumber ? "Ask our team for styling or order assistance on WhatsApp." : "Sign in to follow your orders and view printable order summaries."}
             </p>
           </div>
 
@@ -166,7 +168,7 @@ export const HomePage: React.FC = () => {
             </div>
             <h3 className="font-serif font-bold text-base text-brand-charcoal">Complimentary Shipping</h3>
             <p className="text-xs text-gray-600 leading-relaxed">
-              Enjoy fully insured complimentary express courier across India on all orders of ₹5,000 and above.
+              Enjoy fully insured complimentary express courier across India on all orders of {formatInr(freeShippingThresholdPaise)} and above.
             </p>
           </div>
         </div>
@@ -192,7 +194,7 @@ export const HomePage: React.FC = () => {
               className="group relative rounded-xl overflow-hidden aspect-[3/4] bg-brand-charcoal border border-brand-beige shadow-sm"
             >
               <img
-                src={cat.imageUrl || '/images/sarees/default.jpg'}
+                src={cat.imageUrl || '/images/sarees/default.svg'}
                 alt={cat.name}
                 className="w-full h-full object-cover object-center opacity-85 group-hover:opacity-75 group-hover:scale-105 transition-all duration-500"
               />
@@ -360,7 +362,7 @@ export const HomePage: React.FC = () => {
       </section>
 
       {/* 8. WhatsApp Styling Consultation Callout */}
-      <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      {whatsappNumber && <section className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="bg-gradient-to-r from-emerald-900 to-emerald-800 text-white rounded-2xl p-8 sm:p-12 shadow-lg flex flex-col md:flex-row items-center justify-between gap-8">
           <div className="space-y-3 text-center md:text-left">
             <span className="text-xs font-bold uppercase tracking-widest text-emerald-300">
@@ -381,7 +383,7 @@ export const HomePage: React.FC = () => {
             className="text-sm py-3 px-8 bg-white hover:bg-emerald-50 !text-emerald-950 font-bold"
           />
         </div>
-      </section>
+      </section>}
     </div>
   );
 };

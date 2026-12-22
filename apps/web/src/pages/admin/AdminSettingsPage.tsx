@@ -9,9 +9,9 @@ export const AdminSettingsPage: React.FC = () => {
   const queryClient = useQueryClient();
   const [storeName, setStoreName] = useState(STORE_DEFAULTS.BRAND_NAME);
   const [tagline, setTagline] = useState(STORE_DEFAULTS.TAGLINE);
-  const [whatsappNumber, setWhatsappNumber] = useState(STORE_DEFAULTS.DEFAULT_WHATSAPP_NUMBER);
-  const [supportEmail, setSupportEmail] = useState('concierge@noolandnila.com');
-  const [supportPhone, setSupportPhone] = useState('+91 98765 43210');
+  const [whatsappNumber, setWhatsappNumber] = useState('');
+  const [supportEmail, setSupportEmail] = useState('');
+  const [supportPhone, setSupportPhone] = useState('');
   const [freeShippingThresholdInr, setFreeShippingThresholdInr] = useState('5000');
   const [standardShippingInr, setStandardShippingInr] = useState('250');
   const [lowStockThreshold, setLowStockThreshold] = useState('3');
@@ -59,6 +59,7 @@ export const AdminSettingsPage: React.FC = () => {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['admin-settings'] });
       queryClient.invalidateQueries({ queryKey: ['public-settings'] });
+      queryClient.invalidateQueries({queryKey:['workspace']});
       setSavedSuccess(true);
       setTimeout(() => setSavedSuccess(false), 4000);
     },
@@ -114,18 +115,18 @@ export const AdminSettingsPage: React.FC = () => {
 
         <div>
           <label className="block font-semibold mb-1">
-            WhatsApp Business Number (International digits only, no + sign) *
+            WhatsApp Business Number (International digits only, no + sign)
           </label>
           <input
             type="text"
-            required
+            pattern="[1-9][0-9]{9,14}"
             value={whatsappNumber}
             onChange={(e) => setWhatsappNumber(e.target.value)}
-            placeholder="919876543210"
+            placeholder="Country code and number"
             className="w-full px-3 py-2 border rounded font-mono"
           />
           <p className="text-[11px] text-gray-400 mt-1">
-            Used across the site for product enquiries, cart consultation, and order confirmations.
+            Leave blank to hide WhatsApp. Use only a business number you have verified.
           </p>
         </div>
 
@@ -190,7 +191,7 @@ export const AdminSettingsPage: React.FC = () => {
           <div className="ml-auto">
             <button
               type="submit"
-              disabled={saveMutation.isPending}
+              disabled={!data || saveMutation.isPending}
               className="px-6 py-2.5 bg-brand-maroon hover:bg-brand-maroon-dark text-white rounded font-semibold text-xs transition-colors shadow"
             >
               {saveMutation.isPending ? 'Saving...' : 'Save Boutique Settings'}

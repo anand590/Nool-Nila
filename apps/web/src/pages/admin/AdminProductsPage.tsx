@@ -43,16 +43,16 @@ export const AdminProductsPage: React.FC = () => {
   const [sku, setSku] = useState(()=> 'NN-'+crypto.randomUUID().slice(0,8).toUpperCase());
   const [categoryId, setCategoryId] = useState('');
   const [fabric, setFabric] = useState(SAREE_FABRICS[0]);
-  const [weave, setWeave] = useState('Korvai Handloom Weave');
-  const [zariType, setZariType] = useState('Tested Gold Zari');
-  const [color, setColor] = useState('Crimson Maroon');
-  const [colorHex, setColorHex] = useState('#702C3B');
-  const [priceInr, setPriceInr] = useState('18500');
-  const [mrpInr, setMrpInr] = useState('22000');
-  const [stockQuantity, setStockQuantity] = useState('3');
+  const [weave, setWeave] = useState('');
+  const [zariType, setZariType] = useState('');
+  const [color, setColor] = useState('');
+  const [colorHex, setColorHex] = useState('');
+  const [priceInr, setPriceInr] = useState('');
+  const [mrpInr, setMrpInr] = useState('');
+  const [stockQuantity, setStockQuantity] = useState('');
   const [description, setDescription] = useState('');
   const [washCare, setWashCare] = useState('Dry clean only. Wrap in soft cotton muslin.');
-  const [imageUrl, setImageUrl] = useState('/images/sarees/kanjivaram-crimson-gold.jpg');
+  const [imageUrl, setImageUrl] = useState('');
   const [isFeatured, setIsFeatured] = useState(false);
   const [isNewArrival, setIsNewArrival] = useState(true);
   const [isUploading, setIsUploading] = useState(false);
@@ -64,7 +64,7 @@ export const AdminProductsPage: React.FC = () => {
       const params = new URLSearchParams();
       if (search) params.set('search', search);
       params.set('limit','50');params.set('view',view);params.set('page',String(page));
-      const res = await fetchApi<{ items: ProductDto[]; total: number }>(`/admin/products?${params.toString()}`);
+      const res = await fetchApi<{ items: (ProductDto & {issues?:string[]})[]; total: number; lowStockThreshold:number }>(`/admin/products?${params.toString()}`);
       return res.data;
     },
   });
@@ -90,11 +90,15 @@ export const AdminProductsPage: React.FC = () => {
     setSlug('');
     setSku('NN-'+crypto.randomUUID().slice(0,8).toUpperCase());setGallery([]);setGroup('');setStage('live');setVideo('');setBG(false);
     if (categories && categories.length > 0) setCategoryId(categories[0].id);
-    setPriceInr('18500');
-    setMrpInr('22000');
-    setStockQuantity('3');
+    setPriceInr('');
+    setMrpInr('');
+    setStockQuantity('');
+    setFabric(SAREE_FABRICS[0]);
+    setWeave('');setZariType('');setColor('');setColorHex('');
+    setWashCare('Dry clean only. Wrap in soft cotton muslin.');
+    setIsFeatured(false);setIsNewArrival(true);
     setDescription('');
-    setImageUrl('/images/sarees/kanjivaram-crimson-gold.jpg');
+    setImageUrl('');
     setEditingProduct(null);
     setFormError(null);
     setIsAddModalOpen(false);
@@ -122,13 +126,13 @@ export const AdminProductsPage: React.FC = () => {
     setWeave(p.weave);
     setZariType(p.zariType);
     setColor(p.color);
-    setColorHex(p.colorHex || '#702C3B');
+    setColorHex(p.colorHex || '');
     setPriceInr((p.pricePaise / 100).toString());
     setMrpInr(p.mrpPaise ? (p.mrpPaise / 100).toString() : '');
     setStockQuantity(p.stockQuantity.toString());
     setDescription(p.description);
     setWashCare(p.washCare);
-    setImageUrl(p.images[0]?.url || '/images/sarees/default.jpg');
+    setImageUrl(p.images[0]?.url || '');
     setIsFeatured(p.isFeatured);
     setIsNewArrival(p.isNewArrival);
     setFormError(null);
@@ -192,6 +196,13 @@ export const AdminProductsPage: React.FC = () => {
   // Mutation to save or update product
   const saveProductMutation = useMutation({
     mutationFn: async () => {
+      const urls=[imageUrl.trim(),...gallery.map(item=>item.url)];
+      if(new Set(urls).size!==urls.length) throw new Error('Choose different photographs for each gallery position.');
+      await Promise.all(urls.map(async url=>{
+        const image=new Image();
+        image.src=url;
+        try{await image.decode()}catch{throw new Error('A photograph could not load. Replace it before saving.')}
+      }));
       const payload = {
         name,
         slug: slug || name.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/(^-|-$)/g, ''),
@@ -214,7 +225,7 @@ export const AdminProductsPage: React.FC = () => {
         isFeatured,
         isNewArrival,
         stage,video,colourGroup:group,isActive:stage==="live",
-        images: [{ url: imageUrl, altText: name, displayOrder: 0 },...gallery.map(({url,altText})=>({url,altText}))],
+        images: [{ url: urls[0], altText: name, displayOrder: 0 },...gallery.map(({url,altText})=>({url,altText}))],
       };
 
       if (editingProduct) {
@@ -231,9 +242,7 @@ export const AdminProductsPage: React.FC = () => {
     },
     onSuccess: (result:any) => {
       changeView(result.data.stage||'live');pageTo(1);setSearch('');
-      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
-      queryClient.invalidateQueries({ queryKey: ['admin-dashboard'] });
-      queryClient.invalidateQueries({queryKey:['products']});
+      for(const key of ['admin-products','admin-inventory','workspace','products','product','categories']) queryClient.invalidateQueries({queryKey:[key]});
       resetForm();
       setToastMessage('Saree saved · '+result.data.stage);
       setTimeout(() => setToastMessage(null), 4000);
@@ -247,7 +256,7 @@ export const AdminProductsPage: React.FC = () => {
     if (!confirm('Are you sure you want to deactivate this saree from the active catalogue?')) return;
     try {
       await fetchApi(`/admin/products/${id}`, { method: 'DELETE' });
-      queryClient.invalidateQueries({ queryKey: ['admin-products'] });
+      for(const key of ['admin-products','admin-inventory','workspace','products','product','categories']) queryClient.invalidateQueries({queryKey:[key]});
       setToastMessage('Saree archived successfully');
       setTimeout(() => setToastMessage(null), 4000);
     } catch (e: any) {
@@ -288,7 +297,7 @@ export const AdminProductsPage: React.FC = () => {
         </button>)}
       </div>
 
-      <div className="nn space-y-3"><div className="flex gap-2 flex-wrap">{[['live','Published'],['draft','Drafts'],['review','Awaiting approval'],['archive','Recycle bin']].map(([k,label])=><button key={k} className={view===k?'':'secondary'} onClick={()=>{changeView(k);pageTo(1)}}>{label}</button>)}</div>
+      <div className="nn space-y-3"><div className="flex gap-2 flex-wrap">{[['live','Published'],['draft','Drafts'],['review','Awaiting approval'],['archive','Archive']].map(([k,label])=><button key={k} className={view===k?'':'secondary'} onClick={()=>{changeView(k);pageTo(1)}}>{label}</button>)}</div>
       {view!=='live'&&<p>Edit a saree and choose Publish to restore it to the shop.</p>}
       {can('catalog.write')&&<ImportPanel categories={categories||[]} onDone={()=>{changeView('draft');pageTo(1);void queryClient.invalidateQueries({queryKey:['admin-products']})}} scan={v=>{setSearch(v);pageTo(1)}}/>}
       <div className="flex gap-3 items-center"><button disabled={page<=1} onClick={()=>pageTo(page-1)}>Previous</button> Page {page} · {productsData?.total||0} items <button disabled={page*50>=(productsData?.total||0)} onClick={()=>pageTo(page+1)}>Next</button></div></div>
@@ -333,7 +342,7 @@ export const AdminProductsPage: React.FC = () => {
                 </tr>
               ) : (
                 productsData.items.map((p) => {
-                  const img = p.images[0]?.url || '/images/sarees/default.jpg';
+                  const img = p.images[0]?.url || '/images/sarees/default.svg';
                   return (
                     <tr key={p.id} className="hover:bg-gray-50 transition-colors">
                       <td className="px-6 py-4">
@@ -342,6 +351,7 @@ export const AdminProductsPage: React.FC = () => {
                           <div>
                             <p className="font-semibold text-brand-charcoal">{p.name}</p>
                             <p className="text-[11px] text-gray-400">{p.color}</p>
+                            {p.issues?.map(issue=><p key={issue} className="text-xs text-amber-800">{issue}</p>)}
                           </div>
                         </div>
                       </td>
@@ -351,7 +361,7 @@ export const AdminProductsPage: React.FC = () => {
                       <td className="px-6 py-4">
                         <span
                           className={`font-bold ${
-                            p.stockQuantity <= 3 ? 'text-red-600' : 'text-emerald-700'
+                            p.stockQuantity <= (productsData?.lowStockThreshold ?? 3) ? 'text-red-600' : 'text-emerald-700'
                           }`}
                         >
                           {p.stockQuantity} pcs
@@ -394,14 +404,14 @@ export const AdminProductsPage: React.FC = () => {
       {/* Add / Edit Saree Modal */}
       {isAddModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4 overflow-y-auto">
-          <div className="fixed inset-0 bg-black/50" onClick={resetForm} />
+          <div className="fixed inset-0 bg-black/50" onClick={isUploading||saveProductMutation.isPending?undefined:resetForm} />
 
           <div className="relative bg-white rounded-2xl max-w-2xl w-full p-8 shadow-2xl space-y-5 max-h-[90vh] overflow-y-auto z-10">
             <div className="flex justify-between items-center pb-3 border-b border-gray-200">
               <h2 className="font-serif text-xl font-bold text-brand-charcoal">
                 {editingProduct ? 'Edit Saree Specification' : 'Add New Handloom Saree'}
               </h2>
-              <button onClick={resetForm} className="p-1 text-gray-400 hover:text-gray-600">
+              <button disabled={isUploading||saveProductMutation.isPending} onClick={resetForm} className="p-1 text-gray-400 hover:text-gray-600">
                 <X className="w-5 h-5" />
               </button>
             </div>
@@ -409,12 +419,12 @@ export const AdminProductsPage: React.FC = () => {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                saveProductMutation.mutate();
+                if(!isUploading && !saveProductMutation.isPending){setFormError(null);saveProductMutation.mutate();}
               }}
               className="space-y-4 text-xs"
             >
               {formError && (
-                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs font-medium">
+                <div role="alert" ref={el=>el?.scrollIntoView({block:"nearest"})} className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs font-medium">
                   {formError}
                 </div>
               )}
@@ -541,13 +551,14 @@ export const AdminProductsPage: React.FC = () => {
               </div>
 
               {/* Price & Stock */}
+              {Number(priceInr)>0 && Number(priceInr)<1000 && <p role="status" className="text-amber-800">This price is below ₹1,000. Check the amount in rupees before publishing.</p>}
               <div className="grid grid-cols-3 gap-4">
                 <div>
                   <label className="block font-semibold text-gray-700 mb-1">Price (₹ INR) *</label>
                   <input
                     type="number"
                     required
-                    value={priceInr}
+                    min="0.01" step="0.01" value={priceInr}
                     onChange={(e) => setPriceInr(e.target.value)}
                     className="w-full px-3 py-2 border rounded"
                   />
@@ -556,7 +567,7 @@ export const AdminProductsPage: React.FC = () => {
                   <label className="block font-semibold text-gray-700 mb-1">MRP (₹ INR Optional)</label>
                   <input
                     type="number"
-                    value={mrpInr}
+                    min="0" step="0.01" value={mrpInr}
                     onChange={(e) => setMrpInr(e.target.value)}
                     className="w-full px-3 py-2 border rounded"
                   />
@@ -591,7 +602,7 @@ export const AdminProductsPage: React.FC = () => {
                     required
                     value={imageUrl}
                     onChange={(e) => setImageUrl(e.target.value)}
-                    placeholder="/images/sarees/kanjivaram-crimson-gold.jpg"
+                    placeholder="Upload a photo or enter its HTTPS link"
                     className="flex-1 px-3 py-2 border rounded"
                   />
                   <label className="px-3 py-2 bg-gray-100 hover:bg-gray-200 border rounded cursor-pointer flex items-center space-x-1 font-semibold text-gray-700">
@@ -606,9 +617,6 @@ export const AdminProductsPage: React.FC = () => {
                       src={imageUrl}
                       alt="Saree preview"
                       className="w-12 h-14 object-cover rounded border bg-brand-ivory shadow-xs"
-                      onError={(e) => {
-                        (e.target as HTMLImageElement).src = '/images/sarees/default.jpg';
-                      }}
                     />
                     <div className="text-[11px] text-gray-500 truncate">
                       <p className="font-semibold text-gray-700">Photograph Preview</p>
@@ -656,7 +664,7 @@ export const AdminProductsPage: React.FC = () => {
               <div className="pt-4 border-t flex justify-end space-x-3">
                 <button
                   type="button"
-                  onClick={resetForm}
+                  disabled={isUploading||saveProductMutation.isPending} onClick={resetForm}
                   className="px-4 py-2 border rounded hover:bg-gray-50"
                 >
                   Cancel

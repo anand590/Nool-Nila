@@ -21,8 +21,10 @@ export function useStoreSettings() {
     whatsappNumber: data?.whatsappNumber || STORE_DEFAULTS.DEFAULT_WHATSAPP_NUMBER,
     storeName: data?.storeName || STORE_DEFAULTS.BRAND_NAME,
     tagline: data?.tagline || STORE_DEFAULTS.TAGLINE,
-    supportEmail: data?.supportEmail || 'concierge@noolandnila.com',
-    supportPhone: data?.supportPhone || '+91 98765 43210',
+    supportEmail: data?.supportEmail || '',
+    supportPhone: data?.supportPhone || '',
+    lowStockThreshold: data?.lowStockThreshold ?? STORE_DEFAULTS.LOW_STOCK_THRESHOLD,
+    standardShippingFeePaise: data?.standardShippingFeePaise ?? STORE_DEFAULTS.STANDARD_SHIPPING_PAISE,
     freeShippingThresholdPaise: data?.freeShippingThresholdPaise ?? STORE_DEFAULTS.FREE_SHIPPING_THRESHOLD_PAISE,
   };
 }

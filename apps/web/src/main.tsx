@@ -8,6 +8,16 @@ import { WishlistProvider } from './context/WishlistContext';
 import { App } from './app/App';
 import './styles/index.css';
 
+// Native capture covers thumbnails, gallery images and failed remote sources.
+document.addEventListener('error', event => {
+  const image=event.target;
+  const fallback='/images/sarees/default.svg';
+  if(image instanceof HTMLImageElement && image.getAttribute('src')!==fallback){
+    image.removeAttribute('srcset');
+    image.src=fallback;
+  }
+},true);
+
 if('serviceWorker' in navigator && import.meta.env.PROD)void navigator.serviceWorker.register('/sw.js').catch(()=>{});
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -35,7 +35,7 @@ export const ProductDetailPage: React.FC = () => {
   const { slug } = useParams<{ slug: string }>();
   const { addToCart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
-  const { whatsappNumber } = useStoreSettings();
+  const { whatsappNumber,lowStockThreshold,freeShippingThresholdPaise } = useStoreSettings();
 
   const [selectedImageIndex, setSelectedImageIndex] = useState(0);
   const [quantity, setQuantity] = useState(1);
@@ -83,7 +83,7 @@ export const ProductDetailPage: React.FC = () => {
 
   const { product, relatedProducts } = data;
   const isFavorited = isInWishlist(product.id);
-  const images = product.images.length > 0 ? product.images : [{ id: '1', url: '/images/sarees/default.jpg', displayOrder: 0 }];
+  const images = product.images.length > 0 ? product.images : [{ id: '1', url: '/images/sarees/default.svg', displayOrder: 0 }];
   const currentImage = images[selectedImageIndex] || images[0];
   const hasSavings = product.mrpPaise && product.mrpPaise > product.pricePaise;
 
@@ -209,7 +209,7 @@ export const ProductDetailPage: React.FC = () => {
               )}
             </div>
             <p className="text-[11px] text-gray-500">
-              Inclusive of all taxes • Insured Pan-India shipping complimentary above ₹5,000
+              Inclusive of all taxes • Insured Pan-India shipping complimentary from {formatInr(freeShippingThresholdPaise)}
             </p>
           </div>
 
@@ -239,7 +239,7 @@ export const ProductDetailPage: React.FC = () => {
               <div className="flex items-center space-x-2 text-xs text-emerald-800 font-medium">
                 <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
                 <span>
-                  Ready for Dispatch • {product.stockQuantity <= STORE_DEFAULTS.LOW_STOCK_THRESHOLD ? (
+                  Ready for Dispatch • {product.stockQuantity <= lowStockThreshold ? (
                     <strong className="text-amber-800">Only {product.stockQuantity} piece(s) available</strong>
                   ) : (
                     'In Stock'
@@ -301,13 +301,13 @@ export const ProductDetailPage: React.FC = () => {
                 )}
               </button>
 
-              <button
+              {whatsappNumber && <button
                 onClick={handleWhatsAppEnquiry}
                 className="py-3.5 px-5 bg-emerald-700 hover:bg-emerald-800 text-white rounded text-xs font-semibold shadow flex items-center justify-center space-x-2 transition-colors"
               >
                 <MessageCircle className="w-4 h-4 text-emerald-200" />
                 <span>Enquire on WhatsApp</span>
-              </button>
+              </button>}
             </div>
           </div>
 

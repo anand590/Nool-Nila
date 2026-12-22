@@ -13,10 +13,10 @@ interface ProductCardProps {
 export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
   const { addToCart } = useCart();
   const { isInWishlist, toggleWishlist } = useWishlist();
-  const { whatsappNumber } = useStoreSettings();
+  const { whatsappNumber,lowStockThreshold } = useStoreSettings();
 
   const isFavorited = isInWishlist(product.id);
-  const mainImage = product.images[0]?.url || '/images/sarees/default.jpg';
+  const mainImage = product.images[0]?.url || '/images/sarees/default.svg';
   const hasSavings = product.mrpPaise && product.mrpPaise > product.pricePaise;
 
   const handleWhatsAppEnquiry = (e: React.MouseEvent) => {
@@ -77,7 +77,7 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
               Featured
             </span>
           )}
-          {product.stockQuantity <= STORE_DEFAULTS.LOW_STOCK_THRESHOLD && product.stockQuantity > 0 && (
+          {product.stockQuantity <= lowStockThreshold && product.stockQuantity > 0 && (
             <span className="px-2 py-0.5 bg-amber-700 text-white text-[10px] font-semibold rounded">
               Only {product.stockQuantity} left
             </span>
@@ -99,13 +99,13 @@ export const ProductCard: React.FC<ProductCardProps> = ({ product }) => {
             <ShoppingBag className="w-3.5 h-3.5" />
             <span>{product.stockQuantity === 0 ? 'Unavailable' : 'Add to Bag'}</span>
           </button>
-          <button
+          {whatsappNumber && <button
             onClick={handleWhatsAppEnquiry}
             className="p-2 bg-emerald-600 hover:bg-emerald-700 text-white rounded shadow transition-colors"
             title="Enquire on WhatsApp"
           >
             <MessageCircle className="w-4 h-4" />
-          </button>
+          </button>}
         </div>
       </Link>
 

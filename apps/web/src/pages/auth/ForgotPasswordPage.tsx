@@ -14,7 +14,7 @@ export const ForgotPasswordPage: React.FC = () => {
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setIsLoading(true);
+    setError('');setIsLoading(true);
     try {
       await fetchApi('/auth/forgot-password', {
         method: 'POST',
@@ -22,7 +22,7 @@ export const ForgotPasswordPage: React.FC = () => {
       });
       setIsSubmitted(true);
     } catch {
-      setIsSubmitted(true); // Generic confirmation for security
+      setError('Password reset is unavailable. Please try later or contact the boutique.');
     } finally {
       setIsLoading(false);
     }
@@ -52,12 +52,12 @@ export const ForgotPasswordPage: React.FC = () => {
             If an account exists with <strong>{email}</strong>, password reset instructions have been dispatched.
           </p>
 
-          <div className="pt-3 border-t border-gray-100 space-y-2">
+          {whatsappNumber && <div className="pt-3 border-t border-gray-100 space-y-2">
             <p className="text-[11px] text-gray-500">
               Need immediate assistance? You may also reach out directly to our boutique concierge:
             </p>
             <a
-              href={buildWhatsAppLink(whatsappNumber, `Hello Nool & Nila concierge, I need assistance recovering access to my account for my account.`)}
+              href={buildWhatsAppLink(whatsappNumber, `Hello Nool & Nila concierge, I need assistance recovering access to my account.`)}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center space-x-1.5 px-3 py-1.5 bg-emerald-600 hover:bg-emerald-700 text-white rounded text-xs font-medium transition-colors"
@@ -65,7 +65,7 @@ export const ForgotPasswordPage: React.FC = () => {
               <MessageCircle className="w-3.5 h-3.5" />
               <span>Contact Concierge on WhatsApp</span>
             </a>
-          </div>
+          </div>}
 
           <div className="pt-2">
             <Link to="/login" className="text-xs font-bold text-brand-maroon hover:underline">

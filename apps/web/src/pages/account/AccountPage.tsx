@@ -71,7 +71,7 @@ export const AccountPage: React.FC = () => {
             <ShieldCheck className="w-5 h-5" />
           </div>
           <h3 className="font-serif font-bold text-base text-brand-charcoal">Patron Benefits</h3>
-          <p className="text-xs text-gray-500">Silk Mark authenticity, priority WhatsApp concierge, and insured transit.</p>
+          <p className="text-xs text-gray-500">Track your orders, manage your wishlist and update account security.</p>
         </div>
       </div>
     </div>

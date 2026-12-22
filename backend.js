@@ -1,3 +1,4 @@
+import {validContact} from './operations.js';
 import {config,discount,shop} from './shop.js';
 import { principal, requirePermission, checkOrigin, recordAudit, notify } from './security.js';
 import { hasPermission } from './access-policy.js';
@@ -93,10 +94,24 @@ export async function handle(request, env, path, products, allProducts, categori
         if(!mayRead) grouped.length=0;
         const count=s=>grouped.find(r=>r.status===s)?.n || 0;
         const recent=mayRead?(await stmt('SELECT o.payload '+from+' ORDER BY o.created_at DESC LIMIT 6',...args).all()).results.map(r=>JSON.parse(r.payload)):[];
-        const low=hasPermission(user,'catalog.read')?await one('SELECT COUNT(*) AS n FROM inventory WHERE stock<=?',settings.lowStockThreshold):{n:0};
+        const low=hasPermission(user,'catalog.read')?{n:products.filter(p=>p.stockQuantity<=settings.lowStockThreshold).length}:{n:0};
         const stats={totalOrders:grouped.reduce((n,r)=>n+r.n,0),pendingConfirmations:count('PENDING_CONFIRMATION'),
           confirmedOrders:count('CONFIRMED'),processingOrders:count('PROCESSING'),shippedOrders:count('SHIPPED'),deliveredOrders:count('DELIVERED'),
           lowStockCount:low.n,totalProducts:hasPermission(user,'catalog.read')?products.length:0,recentOrders:recent};
+        stats.factorEnabled=!!await one('SELECT 1 FROM shop_factors WHERE actor=?',user.id);
+        if(hasPermission(user,'settings.manage')){
+          stats.emailDelivery=!!(env.RESEND_API_KEY && env.MAIL_FROM);
+          stats.contactConfigured=!!(settings.whatsappNumber||settings.supportPhone||settings.supportEmail);
+          stats.mediaBytes=(await one('SELECT coalesce(sum(length(data)),0) AS n FROM media')).n+
+            (await one('SELECT coalesce(sum(length(data)),0) AS n FROM shop_clips')).n;
+        }
+        if(hasPermission(user,'catalog.read')){
+          stats.units=products.reduce((n,p)=>n+p.stockQuantity,0);
+          stats.soldOut=products.filter(p=>!p.stockQuantity).length;
+          stats.archived=allProducts.filter(p=>!p.isActive && (p.stage||'archive')==='archive').length;
+          stats.singlePhoto=products.filter(p=>p.images.length<2).length;
+          stats.noVideo=products.filter(p=>!p.video).length;
+        }
         if(hasPermission(user,'users.read')) {
           const u=await one("SELECT COUNT(*) AS total,SUM(CASE WHEN status='ACTIVE' THEN 1 ELSE 0 END) AS active,SUM(CASE WHEN status='PENDING' THEN 1 ELSE 0 END) AS pending FROM users");
           stats.users={total:u.total,active:u.active || 0,pending:u.pending || 0};
@@ -163,6 +178,10 @@ export async function handle(request, env, path, products, allProducts, categori
         const nums=['freeShippingThresholdPaise','standardShippingFeePaise','lowStockThreshold'];
         if(text.some(k=>typeof b[k]!=='string' || b[k].length>250) || !b.storeName.trim() ||
           nums.some(k=>!Number.isSafeInteger(b[k]) || b[k]<0 || b[k]>1000000000)) fail('Invalid store settings.');
+        for(const key of ['whatsappNumber','supportPhone','supportEmail']){
+          b[key]=b[key].trim();
+          if(!validContact(key,b[key]))fail('Check your business contact details. Use international digits for WhatsApp or leave it blank.');
+        }
         const value=Object.fromEntries([...text,...nums].map(k=>[k,b[k]]));
         await run("INSERT INTO app_settings(id,payload) VALUES('store',?) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload",JSON.stringify(value));
         await recordAudit(db,user,'settings.update','settings','store');
@@ -170,7 +189,7 @@ export async function handle(request, env, path, products, allProducts, categori
       }
       if (path==='admin/inventory' && method==='GET') {
         const movements=(await stmt('SELECT m.*,u.name AS actorName,i.product_id AS productId FROM inventory_movements m LEFT JOIN users u ON u.id=m.actor_id JOIN inventory i ON i.product_id=m.product_id ORDER BY m.created_at DESC LIMIT 100').all()).results;
-        return ok({products:allProducts,lowStockThreshold:settings.lowStockThreshold,recentMovements:movements.map(m=>({...m,id:m.id,quantityChange:m.quantity_change,previousStock:m.previous_stock,newStock:m.new_stock,reason:m.reason,createdAt:m.created_at,product:allProducts.find(p=>p.id===m.product_id),createdByName:m.actorName}))});
+        return ok({products:allProducts.filter(p=>p.isActive||['draft','review'].includes(p.stage)),lowStockThreshold:settings.lowStockThreshold,recentMovements:movements.map(m=>({...m,id:m.id,quantityChange:m.quantity_change,previousStock:m.previous_stock,newStock:m.new_stock,reason:m.reason,createdAt:m.created_at,product:allProducts.find(p=>p.id===m.product_id),createdByName:m.actorName}))});
       }
       if (path==='admin/inventory/adjustments' && method==='POST') {
         const b=body;
@@ -201,7 +220,19 @@ export async function handle(request, env, path, products, allProducts, categori
         const view=q.get('view')||'live';
         const list=allProducts.filter(p=>(view==='live'?p.isActive:!p.isActive&&(p.stage||'archive')===view) && [p.name,p.sku,p.fabric,p.slug].join(' ').toLowerCase().includes(search));
         const page=Math.max(1,Number(q.get('page')) || 1), limit=Math.min(100,Math.max(1,Number(q.get('limit')) || 20));
-        return ok({items:list.slice((page-1)*limit,page*limit),total:list.length,page,limit,totalPages:Math.ceil(list.length/limit)});
+        if(view==='archive')list.sort((a,b)=>Number(!!a.testFixture)-Number(!!b.testFixture) ||
+          String(b.updatedAt).localeCompare(String(a.updatedAt)));
+        const items=list.slice((page-1)*limit,page*limit).map(p=>{
+          const issues=p.testFixture?['Automated test listing']:[];
+          const cover=p.images[0]?.url;
+          if(!cover) issues.push('Missing photograph');
+          else if(products.some(other=>other.id!==p.id && other.images[0]?.url===cover)) issues.push('Shared cover');
+          if(p.pricePaise<100000) issues.push('Verify price below ₹1,000');
+          if(p.mrpPaise && p.pricePaise<p.mrpPaise*0.25) issues.push('Check price against MRP');
+          if(p.isActive && p.stockQuantity<=settings.lowStockThreshold) issues.push(p.stockQuantity?'Low stock':'Sold out');
+          return {...p,issues};
+        });
+        return ok({items,lowStockThreshold:settings.lowStockThreshold,total:list.length,page,limit,totalPages:Math.ceil(list.length/limit)});
       }
       const productMatch=path.match(/^admin\/products\/([a-zA-Z0-9_-]+)$/);
       if ((path === 'admin/products' && method === 'POST') || (productMatch && ['PATCH','DELETE'].includes(method))) {
@@ -224,15 +255,19 @@ export async function handle(request, env, path, products, allProducts, categori
         if (allProducts.some(p=>p.id!==existing?.id && (p.slug===slug || p.sku.toLowerCase()===sku.toLowerCase()))) fail('This SKU or URL slug already exists. Use a unique value.',409);
         const fields=['fabric','weave','zariType','color','description','washCare','occasion'];
         if (fields.some(k=>typeof body[k]!=='string' || !body[k].trim() || body[k].length>4000)) fail('Complete the saree details.');
+        const validPhoto=url=>url==='/uploads/bde0c1c9-154f-4051-91bd-07a9973c7df6.jpg' ||
+          (/^(\/media\/[a-f0-9-]{36}|\/images\/[a-zA-Z0-9_./-]+|https:\/\/[^\s]+)$/.test(url) &&
+          !url.includes('..') && !/\/sarees\/default\.(jpg|svg)$/i.test(url));
         const image=body.images?.[0]?.url;
-        if (typeof image!=='string' || !(/^(\/media\/[a-f0-9-]{36}|\/images\/[a-zA-Z0-9_./-]+|https:\/\/[^\s]+)$/.test(image))) fail('Provide a valid photograph URL.');
+        if (typeof image!=='string' || !validPhoto(image)) fail('Provide a valid photograph URL.');
         const now=new Date().toISOString(), id=existing?.id || uuid();
         const options=await config(db);
         if(existing&&body.previousStock!==undefined&&body.previousStock!==existing.stockQuantity)fail('Stock changed since you opened this saree. Reopen it to avoid overwriting stock.',409);
         const stage=['draft','review'].includes(body.stage)?body.stage:body.isActive===false?'draft':options.approval&&!hasPermission(user,'records.approve')?'review':'live';
-        if(!Array.isArray(body.images)||body.images.length>10||body.images.some(i=>typeof i?.url!=='string'||i.url.length>600||! /^(\/media\/[a-f0-9-]{36}|\/images\/[a-zA-Z0-9_./-]+|https:\/\/[^\s]+)$/.test(i.url)))fail('Check gallery URLs.');
+        if(!Array.isArray(body.images)||body.images.length>10||body.images.some(i=>typeof i?.url!=='string'||i.url.length>600||!validPhoto(i.url)))fail('Check gallery URLs.');
+        if(new Set(body.images.map(i=>i.url)).size!==body.images.length)fail('Choose different photographs for each gallery position.');
         if(body.video && !/^(https:\/\/[^\s]{1,500}|\/media\/clip\/[a-f0-9-]{36})$/.test(body.video))fail('Use a secure video URL.');
-        const p={...existing,id,name,slug,sku,categoryId:category.id,category:{id:category.id,name:category.name,slug:category.slug},
+        const p={...existing,testFixture:false,id,name,slug,sku,categoryId:category.id,category:{id:category.id,name:category.name,slug:category.slug},
           fabric:body.fabric,weave:body.weave,zariType:body.zariType,color:body.color,colorHex:body.colorHex || null,
           description:body.description,washCare:body.washCare,occasion:body.occasion,pricePaise:body.pricePaise,
           mrpPaise:body.mrpPaise ?? null,stockQuantity:body.stockQuantity,lengthMeters:existing?.lengthMeters??5.5,blouseIncluded:existing?.blouseIncluded??true,
@@ -258,6 +293,12 @@ export async function handle(request, env, path, products, allProducts, categori
       const subtotalPaise = items.reduce((s,r)=>s+r.product.pricePaise*r.quantity,0);
       return { id:owner, items, subtotalPaise, itemCount:items.reduce((s,r)=>s+r.quantity,0), shippingEstimatePaise:subtotalPaise && subtotalPaise<settings.freeShippingThresholdPaise ? settings.standardShippingFeePaise : 0, freeShippingQualified:subtotalPaise>=settings.freeShippingThresholdPaise, freeShippingRemainingPaise:Math.max(0,settings.freeShippingThresholdPaise-subtotalPaise) };
     };
+    if(path==='cart/whatsapp-enquiry' && method==='GET'){
+      const {items}=await cartData();
+      const message='Hello, please confirm availability for '+items.map(r=>r.product.sku+' × '+r.quantity).join(', ');
+      const enabled=!!settings.whatsappNumber && items.length>0;
+      return ok({message,isConfigured:enabled,url:enabled?'https://wa.me/'+settings.whatsappNumber+'?text='+encodeURIComponent(message):null});
+    }
     if (path === 'cart' && method === 'GET') return ok(await cartData());
     if (path === 'cart' && method === 'DELETE') { await run('DELETE FROM cart WHERE owner=?',owner); return ok(await cartData()); }
     if (path === 'cart/merge' && method === 'POST' && user && validGuest) {
