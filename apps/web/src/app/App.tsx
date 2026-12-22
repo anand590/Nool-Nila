@@ -39,6 +39,7 @@ import { AdminLayout } from '../pages/admin/AdminLayout';
 import {AccountSettings,AccessDenied} from '../pages/account/AccountSettings';
 import {TokenPage} from '../pages/auth/TokenPage';
 import {ResendVerification} from '../pages/auth/ResendVerification';
+import {FirstLoginPage} from '../pages/auth/FirstLoginPage';
 const workspacePage=(name:'Overview'|'UsersPage'|'RolesPage'|'AnalyticsPage'|'AuditPage')=>React.lazy(()=>import('../pages/admin/WorkspacePages').then(m=>({default:m[name]})));
 const Overview=workspacePage('Overview'), UsersPage=workspacePage('UsersPage'), RolesPage=workspacePage('RolesPage'), AnalyticsPage=workspacePage('AnalyticsPage'), AuditPage=workspacePage('AuditPage');
 const AdminProductsPage=React.lazy(()=>import('../pages/admin/AdminProductsPage').then(m=>({default:m.AdminProductsPage})));
@@ -79,6 +80,7 @@ export const App: React.FC = () => {
 
         {/* Customer Auth & Account */}
         <Route path="/login" element={<LoginPage />} />
+        <Route path="/first-login" element={<FirstLoginPage/>}/>
         <Route path="/register" element={<RegisterPage />} />
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/account" element={<AccountPage />} />

@@ -49,6 +49,7 @@ export function Overview() {
   const [checked,setChecked]=useState<string[]>([]);
   const [search,setSearch]=useState(''),[debounced,setDebounced]=useState(''),[role,setRole]=useState(''),[status,setStatus]=useState(initialFilters.get('status')||''),[page,setPage]=useState(1),[sort,setSort]=useState('created');
   const [selected,setSelected]=useState<any>(null),[message,setMessage]=useState(''),[invite,setInvite]=useState(false),[name,setName]=useState(''),[email,setEmail]=useState(''),[roles,setRoles]=useState<string[]>([]);
+  const [workerRole,setWorkerRole]=useState('USER'),[credentials,setCredentials]=useState<{email:string;temporaryPassword:string}|null>(null);
   const [from,setFrom]=useState(''),[to,setTo]=useState('');
   React.useEffect(()=>{const timer=setTimeout(()=>setDebounced(search),300);return ()=>clearTimeout(timer);},[search]);
   const params=new URLSearchParams({search:debounced,role,status,page:String(page),sort,from,to});
@@ -59,6 +60,15 @@ export function Overview() {
     catch(e:any){setMessage(e.message);}
   };
   const edit=(u:any)=>{setSelected(u);setName(u.name);setRoles(u.roles || []);setMessage('');setAttested(false);};
+  const issue=async(path:string,body:any)=>{
+    try{
+      const r=await fetchApi<{email:string;temporaryPassword:string}>(path,{method:'POST',body:JSON.stringify(body)});
+      setCredentials(r.data);setInvite(false);setSelected(null);setMessage('Temporary login created.');
+      await qc.invalidateQueries({queryKey:['workspace']});
+    }catch(e:any){setMessage(e.message);}
+  };
+  const mailto=credentials?'mailto:'+encodeURIComponent(credentials.email)+'?subject='+encodeURIComponent('Nool & Nila worker login')+'&body='+encodeURIComponent(
+    'Your Nool & Nila login\nEmail: '+credentials.email+'\nTemporary password: '+credentials.temporaryPassword+'\nSign in at '+window.location.origin+'/login and set a new private password.'): '';
   return <div className="space-y-4"><h1 className="font-serif text-3xl font-bold">User management</h1>
     <div className="flex flex-wrap gap-2">
       <input className={field} placeholder="Search name or email" value={search} onChange={e=>{setSearch(e.target.value);setPage(1);}}/>
@@ -66,7 +76,7 @@ export function Overview() {
       <select className={field} value={status} onChange={e=>{setStatus(e.target.value);setPage(1);}}><option value="">All statuses</option>{['ACTIVE','PENDING','SUSPENDED','DEACTIVATED'].map(s=><option key={s}>{s}</option>)}</select>
       <select className={field} value={sort} onChange={e=>setSort(e.target.value)}><option value="created">Registration date</option><option value="name">Name</option><option value="email">Email</option></select>
       <input aria-label="Registered from" className={field} type="date" value={from} onChange={e=>setFrom(e.target.value)}/><input aria-label="Registered through" className={field} type="date" value={to} onChange={e=>setTo(e.target.value)}/>
-      {can('users.create')&&<button className={btn} onClick={()=>{setInvite(true);setName('');setEmail('');}}>Invite user</button>}
+      {can('users.create')&&<button className={btn} onClick={()=>{setInvite(true);setName('');setEmail('');setWorkerRole('USER');}}>Create worker login</button>}
       {can('reports.export')&&<button className={btn} onClick={()=>download('/admin/users/export?'+params)}>Export CSV</button>}
     </div>
     {message&&<p role="status">{message}</p>}<Feedback error={error} loading={isLoading}/>
@@ -75,7 +85,15 @@ export function Overview() {
       {data?.items.map((u:any)=><tr key={u.id} className="border-b"><td><input aria-label={"Select "+u.name} type="checkbox" checked={checked.includes(u.id)} onChange={e=>setChecked(e.target.checked?[...checked,u.id]:checked.filter(id=>id!==u.id))}/></td><td className="p-3">{u.name}</td><td className="p-3">{u.email}</td><td className="p-3">{u.roles?.join(', ')}</td><td className="p-3">{u.status}</td><td><button className="underline" onClick={()=>edit(u)}>Inspect</button></td></tr>)}
     </tbody></table></div>
     <div className="flex gap-4 items-center"><button disabled={page<=1} onClick={()=>setPage(page-1)}>Previous</button><span>Page {page} · {data?.total || 0} users</span><button disabled={page*25>=(data?.total||0)} onClick={()=>setPage(page+1)}>Next</button></div>
-    {invite&&<form className={box+' space-y-3'} onSubmit={e=>{e.preventDefault();void mutate('/admin/users','POST',{name,email});}}><h2>Invite user</h2><input required className={field} placeholder="Name" value={name} onChange={e=>setName(e.target.value)}/><input required type="email" className={field} placeholder="Email" value={email} onChange={e=>setEmail(e.target.value)}/><button className={btn}>Send invitation</button> <button type="button" onClick={()=>setInvite(false)}>Cancel</button></form>}
+    {invite&&<form className={box+' space-y-3'} onSubmit={e=>{e.preventDefault();void issue('/admin/users/worker',{name,email,role:workerRole});}}><h2>Create worker login</h2>
+      <label className="block">Name <input required className={field} value={name} onChange={e=>setName(e.target.value)}/></label>
+      <label className="block">Email <input required type="email" className={field} value={email} onChange={e=>setEmail(e.target.value)}/></label>
+      <label className="block">Role <select className={field} value={workerRole} onChange={e=>setWorkerRole(e.target.value)}><option value="USER">User</option>{can('roles.manage')&&<option value="STAFF">Staff</option>}</select></label>
+      <button className={btn}>Create temporary login</button> <button type="button" onClick={()=>setInvite(false)}>Cancel</button></form>}
+    {credentials&&<section className={box+' space-y-3'}><h2 className="font-bold">Temporary login</h2>
+      <p>Email · {credentials.email}</p><p>Temporary password · <code>{credentials.temporaryPassword}</code></p>
+      <p className="text-sm">This password is shown once. Email exposes the temporary password to the mail provider. The worker must change it on first sign-in.</p>
+      <a className={btn+' inline-block'} href={mailto}>Open email draft</a> <button className="underline" onClick={()=>setCredentials(null)}>Done</button></section>}
     {selected&&<section className={box+' space-y-3'}><h2 className="font-bold">Account · {selected.email}</h2><input className={field} value={name} onChange={e=>setName(e.target.value)}/>
       <select className={field} value={selected.status} onChange={e=>setSelected({...selected,status:e.target.value})}>{['ACTIVE','PENDING','SUSPENDED','DEACTIVATED'].map(s=><option key={s}>{s}</option>)}</select>
       {can('roles.manage')&&<fieldset><legend>Roles</legend>{roleList?.map((r:any)=><label key={r.id} className="flex gap-2"><input type="checkbox" checked={roles.includes(r.id)} onChange={e=>setRoles(e.target.checked?[...roles,r.id]:roles.filter(x=>x!==r.id))}/>{r.name}</label>)}</fieldset>}
@@ -84,6 +102,7 @@ export function Overview() {
       {can('users.update')&&<button className={btn} onClick={()=>{if(confirm('Save changes to this account?')) void mutate('/admin/users/'+selected.id,'PATCH',{name,status:selected.status,identityVerified:attested});}}>Save account</button>}
       {can('roles.manage')&&<button className={btn} onClick={()=>{if(confirm('Change this user’s roles?')) void mutate('/admin/users/'+selected.id+'/roles','PUT',{roles});}}>Save roles</button>}
       {can('users.update')&&<button className="underline" onClick={()=>{if(confirm('Revoke all sessions for this account?'))void mutate('/admin/users/'+selected.id+'/sessions/revoke','POST',{});}}>Revoke sessions</button>}
+      {can('users.update')&&selected.status==='ACTIVE'&&selected.roles?.every((r:string)=>['USER','STAFF'].includes(r))&&<button className="underline" onClick={()=>{if(confirm('Issue a new temporary password? Existing sessions will be signed out.'))void issue('/admin/users/'+selected.id+'/credentials',{});}}>Issue new login credentials</button>}
       {can('audit.read')&&<Link className="underline" to={'/admin/audit?user='+selected.id}>Activity history</Link>} <button onClick={()=>setSelected(null)}>Close</button></section>}
   </div>;
 }

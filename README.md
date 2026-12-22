@@ -98,3 +98,8 @@ See docs/implementation-report.md and docs/architecture-and-api.md for the detai
 ## Production email configuration
 Set RESEND_API_KEY as a Cloudflare secret and MAIL_FROM as a verified sender variable. PUBLIC_ORIGIN must match the deployed HTTPS origin. Until configured, new registrations require independent Super Admin attestation and email password recovery is unavailable. Super Admins can change their password under Account settings.
 
+
+## Worker login provisioning
+Under Workspace → Users, select Create worker login. Enter the worker's name and email, choose an authorized role, and create a temporary password. Open email draft to send it using your mail application. The password is shown once and must be changed on first sign-in. Existing eligible worker accounts support Issue new login credentials, which revokes their sessions.
+
+Public registrations remain pending until an authorized administrator approves them. Email verification alone does not grant access. Temporary passwords sent by email may be visible to the mail provider. Use a trusted delivery channel when possible.

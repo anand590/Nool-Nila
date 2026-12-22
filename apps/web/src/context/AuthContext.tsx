@@ -3,12 +3,13 @@ import { useQueryClient } from '@tanstack/react-query';
 import { UserDto, LoginInput, RegisterInput } from '@nool-and-nila/shared';
 import { fetchApi, getAuthToken, clearLegacyToken } from '../lib/api';
 
+export type LoginResult=UserDto|{passwordChangeRequired:true;changeToken:string};
 interface AuthContextType {
   user: UserDto | null;
   isLoading: boolean;
   isAdmin: boolean;
   can: (permission:string)=>boolean;
-  login: (input:LoginInput & {remember?:boolean})=>Promise<UserDto>;
+  login: (input:LoginInput & {remember?:boolean})=>Promise<LoginResult>;
   register: (input:RegisterInput)=>Promise<'email'|'manual'>;
   logout: ()=>Promise<void>;
   refreshUser: ()=>Promise<void>;
@@ -32,7 +33,8 @@ export function AuthProvider({children}:{children:React.ReactNode}) {
   };
   useEffect(()=>{ void refreshUser(); },[]);
   const login=async(input:LoginInput & {remember?:boolean})=>{
-    const result=await fetchApi<{user:UserDto}>('/auth/login',{method:'POST',body:JSON.stringify(input)});
+    const result=await fetchApi<{user:UserDto}|{passwordChangeRequired:true;changeToken:string}>('/auth/login',{method:'POST',body:JSON.stringify(input)});
+    if('passwordChangeRequired' in result.data) return result.data;
     queryClient.clear();
     setUser(result.data.user);
     try { await fetchApi('/cart/merge',{method:'POST',body:'{}'}); } catch { /* guest cart remains available */ }

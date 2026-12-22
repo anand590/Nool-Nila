@@ -3,7 +3,7 @@ import {readFileSync} from 'node:fs';
 export function database() {
   const sqlite=new DatabaseSync(':memory:');
   sqlite.exec('PRAGMA foreign_keys=ON');
-  for(const file of ['schema.sql','admin-migration.sql','catalog-migration.sql','inventory.sql','migrations/0001_access.sql','migrations/0002_system_policy.sql','migrations/0003_operations.sql','migrations/0004_reports.sql'])
+  for(const file of ['schema.sql','admin-migration.sql','catalog-migration.sql','inventory.sql','migrations/0001_access.sql','migrations/0002_system_policy.sql','migrations/0003_operations.sql','migrations/0004_reports.sql','migrations/0005_worker_credentials.sql'])
     sqlite.exec(readFileSync(new URL('../'+file,import.meta.url),'utf8'));
   class Statement {
     constructor(sql,args=[]){this.sql=sql;this.args=args;}

@@ -25,7 +25,7 @@ export const RegisterPage: React.FC = () => {
       setIsSubmitting(true);
       setErrorMessage(null);
       const mode=await registerAuth(data);
-      navigate('/login', {state:{notice:mode==='email'?'Check your email to verify your account before signing in.':'Your account is awaiting boutique verification. Contact the boutique to complete activation.'}});
+      navigate('/login', {state:{notice:mode==='email'?'Verify your email, then wait for boutique approval before signing in.':'Your account is awaiting boutique approval. Contact the boutique to complete activation.'}});
     } catch (err: any) {
       setErrorMessage(err.message || 'Registration failed. Please try again.');
     } finally {

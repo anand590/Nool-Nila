@@ -50,7 +50,7 @@ export async function principal(req,db) {
   const bearer=(req.headers.get('Authorization') || '').match(/^Bearer ([a-f0-9]{64})$/)?.[1];
   const token=c.nn_access || bearer;
   if (!token || !/^[a-f0-9]{64}$/.test(token)) return null;
-  const row=await s('SELECT u.*,s.session_id,s.expires,s.revoked_at FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires>? AND s.revoked_at IS NULL AND u.status=\'ACTIVE\'',await hash(token),Date.now()).first();
+  const row=await s('SELECT u.*,s.session_id,s.expires,s.revoked_at FROM users u JOIN sessions s ON s.user_id=u.id WHERE s.token_hash=? AND s.expires>? AND s.revoked_at IS NULL AND u.status=\'ACTIVE\' AND u.must_change_password=0',await hash(token),Date.now()).first();
   if (!row) return null;
   const roles=(await s('SELECT role_id FROM user_roles WHERE user_id=?',row.id).all()).results.map(r=>r.role_id);
   const permissions=(await s('SELECT DISTINCT rp.permission_id FROM role_permissions rp JOIN user_roles ur ON ur.role_id=rp.role_id WHERE ur.user_id=?',row.id).all()).results.map(r=>r.permission_id);
@@ -178,6 +178,11 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
         await log(user,'login.failed','user',user?.id,'denied');
         fail(401,'Invalid credentials or inactive account.');
       }
+      if(user.must_change_password) {
+        const token=random();
+        await s("INSERT INTO auth_tokens(hash,user_id,purpose,expires) VALUES(?,?,'first-login',?)",await hash(token),user.id,Date.now()+900000).run();
+        return ok({passwordChangeRequired:true,changeToken:token});
+      }
       if (!user.password_hash.startsWith('bcrypt-sha256:'))
         await s('UPDATE users SET password_hash=? WHERE id=?',await passwordHash(body.password),user.id).run();
       await s('UPDATE users SET last_login_at=? WHERE id=?',now(),user.id).run();
@@ -185,6 +190,22 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
       const jar=await issueSession(req,db,user.id,body.remember===true);
       await log(user,'login.success','user',user.id);
       return ok({user:publicUser(result)},jar);
+    }
+    if(path==='auth/first-login' && method==='POST') {
+      await rateLimit(req,db,'first-login',20);
+      if(typeof body.token!=='string' || !/^[a-f0-9]{64}$/.test(body.token) || !validPassword(body.password)) fail(400,'Invalid link or password.');
+      const tokenHash=await hash(body.token),t=Date.now();
+      const token=await s("SELECT t.user_id,u.password_hash FROM auth_tokens t JOIN users u ON u.id=t.user_id WHERE t.hash=? AND t.purpose='first-login' AND t.used_at IS NULL AND t.expires>? AND u.status='ACTIVE' AND u.must_change_password=1",tokenHash,t).first();
+      if(!token) fail(400,'Sign in again with your temporary password.');
+      if(await passwordMatches(body.password,token.password_hash)) fail(400,'Choose a different password.');
+      const ph=await passwordHash(body.password);
+      const claim=await s('UPDATE auth_tokens SET used_at=? WHERE hash=? AND used_at IS NULL AND expires>?',t,tokenHash,t).run();
+      if(!claim.meta.changes) fail(400,'Sign in again.');
+      const updated=await s("UPDATE users SET password_hash=?,must_change_password=0,last_login_at=? WHERE id=? AND status='ACTIVE' AND must_change_password=1",ph,now(),token.user_id).run();
+      if(!updated.meta.changes) fail(400,'Sign in again.');
+      const user=await loadUser(db,token.user_id);
+      await log(user,'password.first_change','user',user.id);
+      return ok({user:publicUser(user)},await issueSession(req,db,user.id,false));
     }
     if (path==='auth/refresh' && method==='POST') {
       const refresh=cookieMap(req).nn_refresh;
@@ -248,14 +269,14 @@ export async function securityRoute(req,env,path,baseProducts=[]) {
       const ph=purpose==='reset' ? await passwordHash(body.password) : null;
       const claim=await s('UPDATE auth_tokens SET used_at=? WHERE hash=? AND used_at IS NULL AND expires>?',t,tokenHash,t).run();
       if (!claim.meta.changes) fail(400,'Invalid or expired link.');
-      if (purpose==='verify') await s("UPDATE users SET status='ACTIVE',email_verified_at=? WHERE id=? AND status IN ('PENDING','ACTIVE')",now(),token.user_id).run();
+      if (purpose==='verify') await s("UPDATE users SET email_verified_at=? WHERE id=? AND status IN ('PENDING','ACTIVE')",now(),token.user_id).run();
       else await db.batch([
         token.purpose==='invite' ? s("UPDATE users SET password_hash=?,status='ACTIVE',email_verified_at=? WHERE id=? AND status='PENDING'",ph,now(),token.user_id) : s("UPDATE users SET password_hash=? WHERE id=? AND status='ACTIVE'",ph,token.user_id),
         s('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL',t,token.user_id)
       ]);
       await log({id:token.user_id},'auth.'+purpose,'user',token.user_id);
       await notify(db,token.user_id,'account',purpose==='verify'?'Email verified.':'Password changed.','high');
-      return ok({message:purpose==='verify'?'Email verified. You can sign in.':'Password reset. Please sign in.'});
+      return ok({message:purpose==='verify'?'Email verified. Pending accounts still require admin approval.':'Password reset. Please sign in.'});
     }
     if (!actor) fail(401,'Please sign in.');
     if (path==='auth/change-password' && method==='POST') {
@@ -344,6 +365,42 @@ async function management(req,env,path,method,body,actor,log,baseProducts) {
     await log(actor,'report.export','users',null);
     return new Response(['name,email,status,created_at',...rows.map(r=>[r.name,r.email,r.status,r.created_at].map(csv).join(','))].join('\n'),
       {headers:{'Content-Type':'text/csv; charset=utf-8','Content-Disposition':'attachment; filename="users.csv"','Cache-Control':'no-store'}});
+  }
+  if(path==='admin/users/worker' && method==='POST') {
+    permit('users.create');
+    const email=emailAddress(body.email),name=typeof body.name==='string'?body.name.trim():'',role=body.role || 'USER';
+    if(name.length<2 || name.length>100 || !['USER','STAFF'].includes(role)) fail(400,'Invalid worker details.');
+    if(role==='STAFF') {
+      permit('roles.manage');
+      const perms=(await s('SELECT permission_id FROM role_permissions WHERE role_id=?',role).all()).results;
+      if(perms.some(p=>!actor.permissions.includes(p.permission_id))) fail(403,'Cannot grant this role.');
+    }
+    if(await s('SELECT id FROM users WHERE email=?',email).first()) fail(409,'Email already exists. Use the account’s credential option.');
+    const userId=id(),password=hex(crypto.getRandomValues(new Uint8Array(18)));
+    const ph=await passwordHash(password);
+    await db.batch([
+      s("INSERT INTO users(id,email,name,password_hash,role,created_at,status,must_change_password) VALUES(?,?,?,?,'CUSTOMER',?,'ACTIVE',1)",userId,email,name,ph,now()),
+      s('INSERT INTO user_roles(user_id,role_id) VALUES(?,?)',userId,role)
+    ]);
+    await log(actor,'worker.create','user',userId,'success',{role});
+    return ok({email,temporaryPassword:password});
+  }
+  const credentials=path.match(/^admin\/users\/([a-zA-Z0-9_-]+)\/credentials$/);
+  if(credentials && method==='POST') {
+    permit('users.update');
+    const target=await loadUser(db,credentials[1]);
+    if(!target) fail(404,'User not found.');
+    if(target.id===actor.id || target.status!=='ACTIVE' || !canManageTarget(actor,target) ||
+      !target.roles.every(r=>['USER','STAFF'].includes(r))) fail(403,'This account cannot be provisioned.');
+    if(target.roles.includes('STAFF')) permit('roles.manage');
+    const password=hex(crypto.getRandomValues(new Uint8Array(18))),ph=await passwordHash(password);
+    await db.batch([
+      s('UPDATE users SET password_hash=?,must_change_password=1 WHERE id=?',ph,target.id),
+      s('UPDATE sessions SET revoked_at=? WHERE user_id=? AND revoked_at IS NULL',Date.now(),target.id),
+      s("UPDATE auth_tokens SET used_at=? WHERE user_id=? AND purpose='first-login' AND used_at IS NULL",Date.now(),target.id)
+    ]);
+    await log(actor,'worker.credentials','user',target.id);
+    return ok({email:target.email,temporaryPassword:password});
   }
   const revokeUser=path.match(/^admin\/users\/([a-zA-Z0-9_-]+)\/sessions\/revoke$/);
   if(revokeUser && method==='POST') {

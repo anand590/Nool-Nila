@@ -77,6 +77,10 @@ test('registration verification reset and single-use tokens',async()=>{
     const token=mail.match(/token=([a-f0-9]{64})/)[1];
     assert.equal((await call(env,'auth/verify-email',{method:'POST',body:{token}})).status,200);
     assert.equal((await call(env,'auth/verify-email',{method:'POST',body:{token}})).status,400);
+    assert.equal((await call(env,'auth/login',{method:'POST',body:{email:'new@example.com',password:'Correct horse 123'}})).status,403);
+    const admin=await login(env,'super');
+    const account=env.DB.sqlite.prepare("SELECT id FROM users WHERE email='new@example.com'").get();
+    assert.equal((await call(env,'admin/users/'+account.id,{method:'PATCH',cookie:admin,body:{status:'ACTIVE'}})).status,200);
     const r=await call(env,'auth/login',{method:'POST',body:{email:'new@example.com',password:'Correct horse 123'}});
     assert.equal(r.status,200);assert.deepEqual((await r.json()).data.user.roles,['USER']);
     const cookie=r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');

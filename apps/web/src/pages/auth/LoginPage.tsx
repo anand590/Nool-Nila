@@ -39,6 +39,10 @@ export const LoginPage: React.FC = () => {
       setIsSubmitting(true);
       setErrorMessage(null);
       const user=await login({...data,remember});
+      if('passwordChangeRequired' in user) {
+        navigate('/first-login',{replace:true,state:{changeToken:user.changeToken}});
+        return;
+      }
       const staff=user.permissions?.some(p=>['catalog.read','orders.read','records.approve','users.read','audit.read'].includes(p));
       navigate(from==='/' ? (staff?'/admin':'/account') : from, { replace: true });
     } catch (err: any) {

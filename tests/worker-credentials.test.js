@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import worker from '../worker.js';
+import {database} from './d1.js';
+import bcrypt from 'bcryptjs';
+test('worker credentials require a private password before any session',async()=>{
+ const DB=database(),env={DB},origin='https://example.test';
+ const hash=await bcrypt.hash('Fixture admin password',10);
+ DB.sqlite.prepare("INSERT INTO users(id,email,name,password_hash,role,created_at,status) VALUES('a','a@example.test','Admin',?,'ADMIN',?,'ACTIVE')").run(hash,new Date().toISOString());
+ DB.sqlite.exec("INSERT INTO user_roles VALUES('a','SUPER_ADMIN')");
+ const call=(path,body,cookie='')=>worker.fetch(new Request(origin+'/api/v1/'+path,{method:'POST',headers:{Origin:origin,Cookie:cookie,'Content-Type':'application/json'},body:JSON.stringify(body)}),env);
+ const jar=r=>r.headers.getSetCookie().map(c=>c.split(';')[0]).join('; ');
+ const admin=jar(await call('auth/login',{email:'a@example.test',password:'Fixture admin password'}));
+ const created=await call('admin/users/worker',{name:'Worker',email:'worker@example.test',role:'STAFF'},admin);
+ assert.equal(created.status,200);
+ const {temporaryPassword}= (await created.json()).data;
+ const login=await call('auth/login',{email:'worker@example.test',password:temporaryPassword});
+ const challenge=(await login.json()).data;
+ assert.equal(challenge.passwordChangeRequired,true);assert.equal(jar(login),'');
+ assert.equal((await call('auth/first-login',{token:challenge.changeToken,password:temporaryPassword})).status,400);
+ const changed=await call('auth/first-login',{token:challenge.changeToken,password:'Private worker password'});
+ assert.equal(changed.status,200);assert.ok(jar(changed));
+ assert.equal((await call('auth/first-login',{token:challenge.changeToken,password:'Another private password'})).status,400);
+ const user=(await DB.prepare("SELECT id FROM users WHERE email='worker@example.test'").first()).id;
+ assert.equal((await call('admin/users/'+user+'/credentials',{},admin)).status,200);
+ const me=await worker.fetch(new Request(origin+'/api/v1/auth/me',{headers:{Cookie:jar(changed)}}),env);
+ assert.equal(me.status,401);
+});
