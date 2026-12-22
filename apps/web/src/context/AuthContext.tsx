@@ -32,6 +32,23 @@ export function AuthProvider({children}:{children:React.ReactNode}) {
     finally { setLoading(false); }
   };
   useEffect(()=>{ void refreshUser(); },[]);
+  useEffect(()=>{
+    if(!user) return;
+    let active=true;
+    const sync=async()=>{
+      if(document.hidden) return;
+      try {
+        const {data}=await fetchApi<UserDto>('/auth/me');
+        if(active && JSON.stringify([data.id,data.roles,data.permissions])!==JSON.stringify([user.id,user.roles,user.permissions])){
+          queryClient.clear();
+          setUser(data);
+        }
+      } catch(e:any){if(active && e.status===401){queryClient.clear();setUser(null);}}
+    };
+    window.addEventListener('focus',sync);
+    const timer=window.setInterval(sync,60000);
+    return ()=>{active=false;window.clearInterval(timer);window.removeEventListener('focus',sync);};
+  },[user,queryClient]);
   const login=async(input:LoginInput & {remember?:boolean})=>{
     const result=await fetchApi<{user:UserDto}|{passwordChangeRequired:true;changeToken:string}>('/auth/login',{method:'POST',body:JSON.stringify(input)});
     if('passwordChangeRequired' in result.data) return result.data;

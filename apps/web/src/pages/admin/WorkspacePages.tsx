@@ -55,9 +55,23 @@ export function Overview() {
   const params=new URLSearchParams({search:debounced,role,status,page:String(page),sort,from,to});
   const {data,error,isLoading}=useApi('/admin/users?'+params);
   const {data:roleList}=useApi('/admin/roles');
+  const rolesChanged=selected && (roles.length!==selected.roles.length || roles.some(r=>!selected.roles.includes(r)));
+  const [saving,setSaving]=useState(false);
   const mutate=async(path:string,method:string,body:any)=>{
-    try {await fetchApi(path,{method,body:JSON.stringify(body)});setMessage('Changes saved.');setSelected(null);setInvite(false);await qc.invalidateQueries({queryKey:['workspace']});}
+    setSaving(true);
+    try {
+      const result=await fetchApi<any>(path,{method,body:JSON.stringify(body)});
+      if(body.roles){
+        const saved:string[]=result.data.roles;
+        if(saved.length!==roles.length||roles.some(r=>!saved.includes(r))) throw new Error('Saved roles differ. Refresh and inspect the account.');
+        setSelected((current:any)=>current?.id===selected.id?{...current,roles:saved}:current);
+        setMessage('Saved '+saved.join(', ')+' for '+selected.email+'.');
+        await qc.invalidateQueries({queryKey:['workspace']});
+        return;
+      }
+      setMessage('Account updated.');setSelected(null);setInvite(false);await qc.invalidateQueries({queryKey:['workspace']});}
     catch(e:any){setMessage(e.message);}
+    finally {setSaving(false);}
   };
   const edit=(u:any)=>{setSelected(u);setName(u.name);setRoles(u.roles || []);setMessage('');setAttested(false);};
   const issue=async(path:string,body:any)=>{
@@ -79,7 +93,7 @@ export function Overview() {
       {can('users.create')&&<button className={btn} onClick={()=>{setInvite(true);setName('');setEmail('');setWorkerRole('USER');}}>Create worker login</button>}
       {can('reports.export')&&<button className={btn} onClick={()=>download('/admin/users/export?'+params)}>Export CSV</button>}
     </div>
-    {message&&<p role="status">{message}</p>}<Feedback error={error} loading={isLoading}/>
+    {message&&!selected&&<p role="status">{message}</p>}<Feedback error={error} loading={isLoading}/>
     {can('users.update')&&checked.length>0&&<div className="flex gap-3 items-center"><span>{checked.length} selected</span>{['SUSPENDED','ACTIVE'].map(s=><button key={s} className={btn} onClick={async()=>{if(!confirm('Apply '+s+' to '+checked.length+' accounts?'))return;let failed=0;for(const id of checked){try{await fetchApi('/admin/users/'+id,{method:'PATCH',body:JSON.stringify({status:s})});}catch{failed++;}}setChecked([]);setMessage(failed?failed+' updates were denied or failed.':'Accounts updated.');await qc.invalidateQueries({queryKey:['workspace']});}}>{s==='ACTIVE'?'Reactivate':'Suspend'}</button>)}</div>}
     <div className="overflow-x-auto"><table className="w-full text-sm text-left"><thead><tr>{['Select','Name','Email','Roles','Status',''].map((h,i)=><th className="p-3 border-b" key={i}>{h}</th>)}</tr></thead><tbody>
       {data?.items.map((u:any)=><tr key={u.id} className="border-b"><td><input aria-label={"Select "+u.name} type="checkbox" checked={checked.includes(u.id)} onChange={e=>setChecked(e.target.checked?[...checked,u.id]:checked.filter(id=>id!==u.id))}/></td><td className="p-3">{u.name}</td><td className="p-3">{u.email}</td><td className="p-3">{u.roles?.join(', ')}</td><td className="p-3">{u.status}</td><td><button className="underline" onClick={()=>edit(u)}>Inspect</button></td></tr>)}
@@ -96,14 +110,21 @@ export function Overview() {
       <a className={btn+' inline-block'} href={mailto}>Open email draft</a> <button className="underline" onClick={()=>setCredentials(null)}>Done</button></section>}
     {selected&&<section className={box+' space-y-3'}><h2 className="font-bold">Account · {selected.email}</h2><input className={field} value={name} onChange={e=>setName(e.target.value)}/>
       <select className={field} value={selected.status} onChange={e=>setSelected({...selected,status:e.target.value})}>{['ACTIVE','PENDING','SUSPENDED','DEACTIVATED'].map(s=><option key={s}>{s}</option>)}</select>
-      {can('roles.manage')&&<fieldset><legend>Roles</legend>{roleList?.map((r:any)=><label key={r.id} className="flex gap-2"><input type="checkbox" checked={roles.includes(r.id)} onChange={e=>setRoles(e.target.checked?[...roles,r.id]:roles.filter(x=>x!==r.id))}/>{r.name}</label>)}</fieldset>}
+      {can('roles.manage')&&<fieldset disabled={saving} onChange={()=>setMessage('')}><legend>Roles</legend>{roleList?.map((r:any)=><label key={r.id} className="flex gap-2"><input type="checkbox" checked={roles.includes(r.id)} onChange={e=>setRoles(e.target.checked?[...roles,r.id]:roles.filter(x=>x!==r.id))}/>{r.name}</label>)}</fieldset>}
       {user?.roles?.includes('SUPER_ADMIN')&&selected.status==='ACTIVE'&&!selected.emailVerified&&<label className="flex gap-2"><input type="checkbox" checked={attested} onChange={e=>setAttested(e.target.checked)}/> I independently verified this person’s email ownership.</label>}
+      {message&&<p role="status" className="font-semibold">{message}</p>}
+      {rolesChanged?<div className="rounded border p-3 space-y-2">
+        <p role="status">{roles.length?'Unsaved roles for '+selected.email+' → '+roles.join(', '):'Select at least one role.'}</p>
+        <button className={btn} disabled={!roles.length||saving} onClick={()=>{if(confirm('Set roles for '+selected.email+' to '+roles.join(', ')+'?')) void mutate('/admin/users/'+selected.id+'/roles','PUT',{roles});}}>{saving?'Saving…':'Save roles'}</button>
+        <button className="ml-3 underline" disabled={saving} onClick={()=>{setRoles(selected.roles);setMessage('');}}>Discard role changes</button>
+        <p className="text-sm">Save or discard role changes before saving account details.</p>
+      </div>:<>
       {can('users.update')&&selected.status==='PENDING'&&<button className={btn} onClick={()=>{if(confirm('Approve this account for sign-in? Email ownership will remain unverified.'))void mutate('/admin/users/'+selected.id,'PATCH',{name,status:'ACTIVE',approveAccount:true});}}>Approve account</button>}
-      {can('users.update')&&<button className={btn} onClick={()=>{if(confirm('Save changes to this account?')) void mutate('/admin/users/'+selected.id,'PATCH',{name,status:selected.status,identityVerified:attested});}}>Save account</button>}
-      {can('roles.manage')&&<button className={btn} onClick={()=>{if(confirm('Change this user’s roles?')) void mutate('/admin/users/'+selected.id+'/roles','PUT',{roles});}}>Save roles</button>}
+      {can('users.update')&&<button className={btn} onClick={()=>{if(confirm('Save changes to this account?')) void mutate('/admin/users/'+selected.id,'PATCH',{name,status:selected.status,identityVerified:attested});}}>Save account details</button>}
+
       {can('users.update')&&<button className="underline" onClick={()=>{if(confirm('Revoke all sessions for this account?'))void mutate('/admin/users/'+selected.id+'/sessions/revoke','POST',{});}}>Revoke sessions</button>}
       {can('users.update')&&selected.status==='ACTIVE'&&selected.roles?.every((r:string)=>['USER','STAFF'].includes(r))&&<button className="underline" onClick={()=>{if(confirm('Issue a new temporary password? Existing sessions will be signed out.'))void issue('/admin/users/'+selected.id+'/credentials',{});}}>Issue new login credentials</button>}
-      {can('audit.read')&&<Link className="underline" to={'/admin/audit?user='+selected.id}>Activity history</Link>} <button onClick={()=>setSelected(null)}>Close</button></section>}
+      </>}{can('audit.read')&&<Link className="underline" to={'/admin/audit?user='+selected.id}>Activity history</Link>} <button disabled={saving} onClick={()=>{if(!rolesChanged||confirm('Discard unsaved roles?'))setSelected(null);}}>Close</button></section>}
   </div>;
 }
 export function RolesPage() {

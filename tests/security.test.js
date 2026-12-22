@@ -109,3 +109,13 @@ test('expired access tokens cannot access protected APIs',async()=>{
   assert.equal((await call(env,'admin/users',{cookie})).status,401);
 });
 
+
+test('Staff to Admin is visible in the existing session and Users table',async()=>{
+  const env=setup(),cookie=await login(env,'super'),staff=await login(env,'staff');
+  const saved=await call(env,'admin/users/staff/roles',{method:'PUT',cookie,body:{roles:['ADMIN']}});
+  assert.equal(saved.status,200);
+  assert.deepEqual((await saved.json()).data.roles,['ADMIN']);
+  assert.deepEqual((await (await call(env,'auth/me',{cookie:staff})).json()).data.roles,['ADMIN']);
+  const list=await (await call(env,'admin/users',{cookie})).json();
+  assert.deepEqual(list.data.items.find(u=>u.id==='staff').roles,['ADMIN']);
+});
