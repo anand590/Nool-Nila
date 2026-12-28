@@ -154,6 +154,8 @@ export interface OrderDto {
   reference?: string;
   referenceSubmittedAt?: string;
   payerName?: string;
+  payerUpi?: string;
+  paymentId?: string;
   items: OrderItemSnapshotDto[];
   subtotalPaise: number;
   shippingFeePaise: number;

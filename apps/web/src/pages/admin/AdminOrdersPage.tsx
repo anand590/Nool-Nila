@@ -184,7 +184,7 @@ export const AdminOrdersPage: React.FC = () => {
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            aria-label="Search orders and payments" placeholder="UPI transaction ID (UTR), order number, payer, customer or phone"
+            aria-label="Search orders and payments" placeholder="Payment ID, payer UPI ID, UTR, order, name or phone"
             className="w-full pl-9 pr-4 py-2 bg-white border border-gray-300 rounded-lg text-xs focus:ring-1 focus:ring-brand-maroon focus:outline-none"
           />
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
@@ -236,6 +236,7 @@ export const AdminOrdersPage: React.FC = () => {
                   <tr key={order.id} className="hover:bg-gray-50 transition-colors">
                     <td className="px-6 py-4 font-mono font-bold text-brand-charcoal">
                       {order.orderNumber}
+                      {order.paymentId && <p className="text-stone-600 font-normal">Payment ID · <span className="select-all">{order.paymentId}</span></p>}
                     </td>
                     <td className="px-6 py-4">
                       <p className="font-semibold text-brand-charcoal">{order.customerName}</p>
@@ -255,6 +256,7 @@ export const AdminOrdersPage: React.FC = () => {
                           order.paymentStatus==='PAID' ? 'Verified' : '—'}
                       </strong>
                       {order.reference && <p className="font-mono select-all">{order.reference}</p>}
+                      {order.payerUpi && <p className="max-w-[200px] break-all">Payer UPI · <span className="select-all">{order.payerUpi}</span></p>}
                       {order.payerName && <p>Payer · {order.payerName}</p>}
                       {order.referenceSubmittedAt && <p className="text-gray-600">Submitted {new Date(order.referenceSubmittedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
                     </td>

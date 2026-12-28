@@ -139,7 +139,7 @@ export const PrivacyPolicyPage: React.FC = () => {
           At <strong>Nool & Nila</strong>, your privacy is deeply respected. We only collect details necessary to process your saree order requests, provide customer support on WhatsApp, and improve your boutique shopping experience.
         </p>
         <p>
-          <strong>Data Security:</strong> We do not store or process sensitive payment credentials on our servers. Your contact information is never sold or shared with unauthorized third parties.
+          <strong>Data Security:</strong> We store the payer’s UPI ID, optional payer name and transaction reference with the order to match incoming payments. We never ask for your UPI PIN or OTP. Your contact information is never sold or shared with unauthorized third parties.
         </p>
       </div>
     </div>

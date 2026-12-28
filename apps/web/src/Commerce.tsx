@@ -32,10 +32,11 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
     [kind, setKind] = useState("Return"),
     [msg, setMsg] = useState(""),
     [busy, setBusy] = useState(false);
+  const [upi, setUpi] = useState<string | null>(null);
   const [payer, setPayer] = useState<string | null>(null);
   const [received, setReceived] = useState("");
   React.useEffect(() => {
-    setRef(""); setPayer(null); setReceived(""); setMsg("");
+    setRef(""); setPayer(null); setUpi(null); setReceived(""); setMsg("");
   }, [id]);
   const paymentBlock = React.useRef<HTMLDivElement>(null);
   const focused = React.useRef("");
@@ -55,6 +56,9 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
   }, [o, id, admin]);
   if (error) return <p role="alert">{error.message}</p>;
   if (!o) return <p>Retrieving order…</p>;
+  const payerUpi = (upi ?? o.payerUpi ?? "").trim().toLowerCase();
+  const validUpi = payerUpi.length <= 100 && /^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9.-]*$/.test(payerUpi)
+    && payerUpi !== o.gpay?.upi?.trim().toLowerCase();
   const send = async (action: string, state?: string) => {
     setBusy(true);
     setMsg("");
@@ -68,9 +72,10 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
         amount: action === "verify" ? Math.round(Number(received) * 100) : o.totalPaise,
         reference: admin && action !== "verify" ? o.reference : reference,
         payerName: payer ?? o.payerName ?? "",
+        payerUpi: action === "reference" ? payerUpi : undefined,
         confirmed: admin,
       });
-      setRef(""); setPayer(null); setReceived("");
+      setRef(""); setPayer(null); setUpi(null); setReceived("");
       await refetch();
       void qc.invalidateQueries({ queryKey: ["my-orders"] });
       void qc.invalidateQueries({ queryKey: ["admin-orders"] });
@@ -94,8 +99,8 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
         pn: o.gpay.payee,
         am: (o.totalPaise / 100).toFixed(2),
         cu: "INR",
-        tn: o.orderNumber,
-        tr: o.orderNumber,
+        tn: o.paymentId ?? o.orderNumber,
+        tr: o.paymentId ?? o.orderNumber,
       })
         .toString()
         .replace(/\+/g, "%20")
@@ -109,6 +114,12 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
           </strong>
           <span>{o.status.replaceAll("_", " ")}</span>
         </div>
+        {o.paymentId && (
+          <div className="rounded-lg bg-stone-50 px-3 py-2">
+            Payment ID · <strong className="font-mono select-all text-brand-maroon">{o.paymentId}</strong>
+            {o.payerUpi && <p>Payer UPI ID (customer supplied) · <span className="select-all">{o.payerUpi}</span></p>}
+          </div>
+        )}
         {o.giftWrap && <p>Gift wrap · {o.giftMessage}</p>}
         {o.discountPaise > 0 && (
           <p>Discount applied · {money(o.discountPaise)}</p>
@@ -131,7 +142,6 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
             <p>
               {o.gpay.payee} · {o.gpay.upi}
             </p>
-            <p>Payment note · <strong className="font-mono">{o.orderNumber}</strong></p>
             {needsCorrection && <p role="alert" className="text-amber-900">
               {admin ? "Waiting for a corrected UPI transaction ID." : "Please check your existing receipt and correct the UPI transaction ID. Do not pay again."}
             </p>}
@@ -154,7 +164,7 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
                   />
                 </div>
                 <p>
-                  Scan with Google Pay. Check the payee and amount before
+                  Scan with Google Pay. The payment ID is included in the QR note. Check the payee and amount before
                   approving. Never share your PIN.
                 </p>
               </>
@@ -162,6 +172,13 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
             {!admin ? (
               <div className="grid gap-3">
                 <p>After paying, open the successful payment in Google Pay and copy the 12-digit UPI transaction ID (UTR). Use the ID from the receipt, not the order number.</p>
+                <label>Payer’s UPI ID (required)
+                  <input required autoComplete="off" autoCapitalize="none" spellCheck={false} maxLength={100}
+                    placeholder="name@bank" value={upi ?? o.payerUpi ?? ""}
+                    onChange={e=>setUpi(e.target.value)} aria-invalid={!!payerUpi && !validUpi} />
+                </label>
+                <p className="text-xs text-stone-600">Enter the UPI ID of the account that sent the money. If someone else paid, use their UPI ID. Never enter a PIN or OTP.</p>
+                {payerUpi && !validUpi && <p role="alert" className="text-red-800">Use the sender’s UPI ID in the form name@bank. The shop’s UPI ID cannot be used.</p>}
                 <label>Payer name on the receipt (optional)
                   <input autoComplete="off" maxLength={80} value={payer ?? o.payerName ?? ""}
                     placeholder="Useful if someone else paid" onChange={e=>setPayer(e.target.value)} />
@@ -170,14 +187,14 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
                   <input inputMode="numeric" autoComplete="off" placeholder="12 digits"
                     value={reference} onChange={e=>setRef(e.target.value.replace(/[\s-]/g,""))} />
                 </label>
-                <button disabled={busy || !/^\d{12}$/.test(reference)} onClick={()=>send("reference")}>
+                <button disabled={busy || !validUpi || !/^\d{12}$/.test(reference)} onClick={()=>send("reference")}>
                   {o.reference || needsCorrection ? "Correct reference" : "Submit reference"}
                 </button>
               </div>
             ) : can("orders.update") && o.reference && (
               <div className="grid gap-3 rounded-lg bg-stone-50 p-4">
                 <strong>Match the incoming credit for {o.customerName}</strong>
-                <p>Use your own bank or GPay receipt. Check the payment note when available. A matching amount or payer name alone is insufficient.</p>
+                <p>Use your own bank or GPay receipt. Compare the payment ID in the note and the sender’s UPI ID when available. A matching amount or payer name alone is insufficient.</p>
                 <label>UPI transaction ID from your receipt
                   <input inputMode="numeric" autoComplete="off" value={reference}
                     onChange={e=>setRef(e.target.value.replace(/[\s-]/g,""))} placeholder="12 digits" />

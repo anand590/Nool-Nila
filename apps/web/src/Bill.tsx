@@ -128,6 +128,7 @@ export function Bill({ order: o }: { order: any }) {
                 <small>Payment status</small>
                 <strong>{status}</strong>
                 {o.gpay && <div>Google Pay QR</div>}
+                {o.paymentId && <div>Payment ID · {o.paymentId}</div>}
                 {o.paidAt && <div>Verified {date(o.paidAt)}</div>}
                 {o.reference && <div>UPI reference · {o.reference}</div>}
                 {closed && <div>Order closed · do not pay</div>}

@@ -1,5 +1,5 @@
 import {validContact} from './operations.js';
-import {config,discount,shop} from './shop.js';
+import {config,discount,shop,paymentIdFor,readOrder} from './shop.js';
 import { principal, requirePermission, checkOrigin, recordAudit, notify } from './security.js';
 import { hasPermission } from './access-policy.js';
 const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store'}});
@@ -83,7 +83,7 @@ export async function handle(request, env, path, products, allProducts, categori
         const rows=reviewing || path==='admin/dashboard' && !hasPermission(user,'orders.read')
           ? await stmt('SELECT o.payload FROM orders o JOIN order_assignments a ON a.order_id=o.id WHERE a.user_id=? ORDER BY o.created_at DESC',user.id).all()
           : await stmt('SELECT payload FROM orders ORDER BY created_at DESC').all();
-        return rows.results.map(r=>JSON.parse(r.payload));
+        return rows.results.map(r=>readOrder(r.payload));
       };
       if (path === 'admin/dashboard' && method === 'GET') {
         const scoped=!hasPermission(user,'orders.read');
@@ -93,7 +93,7 @@ export async function handle(request, env, path, products, allProducts, categori
         const grouped=(await stmt("SELECT json_extract(o.payload,'$.status') AS status,COUNT(*) AS n "+from+" GROUP BY status",...args).all()).results;
         if(!mayRead) grouped.length=0;
         const count=s=>grouped.find(r=>r.status===s)?.n || 0;
-        const recent=mayRead?(await stmt('SELECT o.payload '+from+' ORDER BY o.created_at DESC LIMIT 6',...args).all()).results.map(r=>JSON.parse(r.payload)):[];
+        const recent=mayRead?(await stmt('SELECT o.payload '+from+' ORDER BY o.created_at DESC LIMIT 6',...args).all()).results.map(r=>readOrder(r.payload)):[];
         const low=hasPermission(user,'catalog.read')?{n:products.filter(p=>p.stockQuantity<=settings.lowStockThreshold).length}:{n:0};
         const stats={totalOrders:grouped.reduce((n,r)=>n+r.n,0),pendingConfirmations:count('PENDING_CONFIRMATION'),
           confirmedOrders:count('CONFIRMED'),processingOrders:count('PROCESSING'),shippedOrders:count('SHIPPED'),deliveredOrders:count('DELIVERED'),
@@ -127,7 +127,7 @@ export async function handle(request, env, path, products, allProducts, categori
         return ok((await orders()).filter(o=>{
           if(q.get('status') && o.status!==q.get('status')) return false;
           if(/^\d{12}$/.test(digits)) return o.reference===digits;
-          return !search || o.reference===digits || [o.orderNumber,o.customerName,o.customerPhone,o.reference,o.payerName]
+          return !search || o.reference===digits || [o.orderNumber,o.paymentId,o.customerName,o.customerPhone,o.reference,o.payerName,o.payerUpi]
             .some(field=>field?.toLowerCase().includes(search.trim()));
         }));
       }
@@ -139,7 +139,7 @@ export async function handle(request, env, path, products, allProducts, categori
         }
         const row = await one('SELECT payload FROM orders WHERE id=?',match[1]);
         if (!row) fail('Order not found.',404);
-        const order = JSON.parse(row.payload);
+        const order = readOrder(row.payload);
         const allowed = { PENDING_CONFIRMATION:['CONFIRMED','REJECTED','CANCELLED'], CONFIRMED:['PROCESSING','CANCELLED'],
           PROCESSING:['SHIPPED','CANCELLED'], SHIPPED:['DELIVERED'], DELIVERED:[], CANCELLED:[], REJECTED:[] };
         if(order.gpay && ['PROCESSING','SHIPPED','DELIVERED'].includes(body.status) && order.paymentStatus!=='PAID')fail('Verify the GPay transaction before processing.');
@@ -367,7 +367,7 @@ export async function handle(request, env, path, products, allProducts, categori
       const discountPaise=couponSaving+points*100;
       const total=cart.subtotalPaise+shippingFeePaise-discountPaise;
       if(body.expectedTotal!==undefined&&body.expectedTotal!==total)fail('Your total changed. Review the bag and reapply any coupon.',409);
-      const order={whatsappOptIn:body.updates===true,loyalty:!!cfg.loyalty,points,giftWrap:!!body.giftWrap,giftMessage:body.giftWrap?String(body.giftMessage||'').slice(0,250):'',gpay:cfg.upi?{upi:cfg.upi,payee:cfg.payee}:null, id, orderNumber, userId:user?.id || null, customerName:body.customerName, customerEmail:body.customerEmail || null, customerPhone:body.customerPhone, shippingStreet:body.streetAddress, shippingLandmark:body.landmark || null, shippingCity:body.city, shippingState:body.state, shippingPostalCode:body.postalCode, customerNotes:body.customerNotes || null, status:'PENDING_CONFIRMATION', paymentStatus:cfg.upi?'AWAITING_GPAY':'NOT_CONFIGURED', subtotalPaise:cart.subtotalPaise, shippingFeePaise, discountPaise,totalPaise:total, items, statusHistory:[{id:uuid(),status:'PENDING_CONFIRMATION',createdAt}], createdAt, updatedAt:createdAt };
+      const order={paymentId:paymentIdFor(orderNumber),whatsappOptIn:body.updates===true,loyalty:!!cfg.loyalty,points,giftWrap:!!body.giftWrap,giftMessage:body.giftWrap?String(body.giftMessage||'').slice(0,250):'',gpay:cfg.upi?{upi:cfg.upi,payee:cfg.payee}:null, id, orderNumber, userId:user?.id || null, customerName:body.customerName, customerEmail:body.customerEmail || null, customerPhone:body.customerPhone, shippingStreet:body.streetAddress, shippingLandmark:body.landmark || null, shippingCity:body.city, shippingState:body.state, shippingPostalCode:body.postalCode, customerNotes:body.customerNotes || null, status:'PENDING_CONFIRMATION', paymentStatus:cfg.upi?'AWAITING_GPAY':'NOT_CONFIGURED', subtotalPaise:cart.subtotalPaise, shippingFeePaise, discountPaise,totalPaise:total, items, statusHistory:[{id:uuid(),status:'PENDING_CONFIRMATION',createdAt}], createdAt, updatedAt:createdAt };
       try {
         await db.batch([
           stmt('INSERT INTO orders(id,number,owner,payload,created_at) VALUES(?,?,?,?,?)',id,orderNumber,owner,JSON.stringify(order),createdAt),
@@ -381,7 +381,7 @@ export async function handle(request, env, path, products, allProducts, categori
     if (path === 'orders' && method === 'GET') {
       if (!user) fail('Please sign in.',401);
       const rows=(await stmt('SELECT payload FROM orders WHERE owner=? ORDER BY created_at DESC',owner).all()).results;
-      return ok(rows.map(r=>JSON.parse(r.payload)));
+      return ok(rows.map(r=>readOrder(r.payload)));
     }
     fail('Endpoint unavailable.',404);
   } catch (e) {

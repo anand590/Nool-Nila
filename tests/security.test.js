@@ -138,7 +138,7 @@ test('QR checkout, protected verification, duplicate UTR, coupon and order owner
    const {order:o}=await send('orders/request',address,customer,201);
    assert.equal(o.gpay.upi,cfg.upi);assert.equal(o.paymentStatus,'AWAITING_GPAY');assert.equal(o.discountPaise,Math.floor(p.pricePaise/10));
    await send('shop/order?id='+o.id,null,other,404);
-   const reference='123456789012',b={id:o.id,reference,amount:o.totalPaise,confirmed:true};
+   const reference='123456789012',b={id:o.id,reference,payerUpi:'buyer@bank',amount:o.totalPaise,confirmed:true};
    await send('shop/order',{...b,action:'reference'},customer,i?409:200);
    if(!i){
      await send('shop/order',{...b,action:'verify'},customer,403);
@@ -207,20 +207,42 @@ test('simultaneous equal GPay orders claim one UTR each and require the correct 
   }));
   assert.equal(pair[0].totalPaise,pair[1].totalPaise);
   assert.notEqual(pair[0].orderNumber,pair[1].orderNumber);
+  assert.match(pair[0].paymentId,/^PAY[A-Z0-9]+$/);
+  assert.notEqual(pair[0].paymentId,pair[1].paymentId);
+  // Simulate a pre-upgrade order without modifying any live order.
+  env.DB.sqlite.prepare("UPDATE orders SET payload=json_remove(payload,'$.paymentId') WHERE id=?").run(pair[0].id);
+  assert.equal((await api(a,'shop/order?id='+pair[0].id)).paymentId,pair[0].paymentId);
+  assert.equal((await api(a,'orders'))[0].paymentId,pair[0].paymentId);
   const ref='012345678901', second='123456789012';
-  const claim=(i,reference)=>({action:'reference',id:pair[i].id,reference,payerName:'Sender'+i});
+  const claim=(i,reference)=>({action:'reference',id:pair[i].id,reference,payerName:'Sender'+i,payerUpi:'Sender.'+i+'@BANK',paymentId:'forged'});
+  for (const payerUpi of [undefined,'','123456789012','wrong@@bank',' TEST@bank ','a b@bank']) {
+    await api(a,'shop/order',{...claim(0,ref),payerUpi},400);
+  }
+  assert.equal((await api(a,'shop/order?id='+pair[0].id)).paymentStatus,'AWAITING_GPAY');
   const attempts=await Promise.all(people.map((cookie,i)=>call(env,'shop/order',{method:'POST',cookie,body:claim(i,ref)})));
   assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
   const winner=attempts.findIndex(r=>r.status===200), loser=1-winner;
   const correct={...claim(winner,ref),action:'correction'};
   await api(people[winner],'shop/order',correct,403);
-  await api(admin,'shop/order',correct);
+  const corrected=await api(admin,'shop/order',correct);
+  assert.equal(corrected.payerUpi,undefined);
+  assert.equal(corrected.paymentId,pair[winner].paymentId);
   await api(people[loser],'shop/order',claim(loser,ref));
   await api(people[winner],'shop/order',claim(winner,second));
   const matches=await api(admin,'admin/orders?search='+ref);
   assert.equal(matches.length,1);
   assert.equal(matches[0].id,pair[loser].id);
   assert.ok(matches[0].referenceSubmittedAt);
+  for(const [i,order] of pair.entries()){
+    const byId=await api(admin,'admin/orders?search='+order.paymentId.toLowerCase());
+    assert.equal(byId.length,1);
+    assert.equal(byId[0].id,order.id);
+    assert.equal(byId[0].payerUpi,'sender.'+i+'@bank');
+    assert.equal(byId[0].gpay.upi,'test@bank');
+    const byUpi=await api(admin,'admin/orders?search=Sender.'+i+'%40bank');
+    assert.equal(byUpi[0].paymentId,order.paymentId);
+    await api(people[1-i],'shop/order?id='+order.id,undefined,404);
+  }
   assert.equal((await api(admin,'admin/orders?search=Sender'+winner))[0].id,pair[winner].id);
   const verify=(i,reference)=>({action:'verify',confirmed:true,id:pair[i].id,amount:pair[i].totalPaise,reference});
   await api(admin,'shop/order',verify(winner,ref),400);

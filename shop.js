@@ -6,6 +6,20 @@ const fail = (message, status = 400) => {
 const clean = (v, n = 120) =>
   typeof v === "string" ? v.trim().slice(0, n) : "";
 const now = () => new Date().toISOString();
+// A reversible encoding of the unique, fixed-width public order number.
+// This also gives older orders stable payment IDs without rewriting their rows.
+export function paymentIdFor(number) {
+  const parts = /^NN-(\d{4})-([A-F0-9]{12})$/.exec(number);
+  return parts
+    ? "PAY" + BigInt("0x" + parts[1] + parts[2]).toString(36).toUpperCase()
+    : "PAY-" + number;
+}
+export function readOrder(payload) {
+  const order = JSON.parse(payload);
+  order.paymentId ??= paymentIdFor(order.orderNumber);
+  return order;
+}
+
 export async function config(db) {
   const row = await db
     .prepare("SELECT payload FROM app_settings WHERE id='commerce'")
@@ -160,7 +174,7 @@ export async function shop({
     const manager = hasPermission(user, get ? "orders.read" : "orders.update");
     if (!row || (!manager && row.owner !== owner))
       fail("Order unavailable.", 404);
-    const o = JSON.parse(row.payload);
+    const o = readOrder(row.payload);
     if (get) return o;
     if (!post) fail("Unsupported action");
     if (b.action === "return") {
@@ -195,6 +209,12 @@ export async function shop({
       if (b.action === "reference") {
         if (row.owner !== owner || !/^\d{12}$/.test(clean(b.reference)))
           fail("Enter the 12-digit UPI reference.");
+        const payerUpi = typeof b.payerUpi === "string" ? b.payerUpi.trim().toLowerCase() : "";
+        if (payerUpi.length > 100 || !/^[a-z0-9][a-z0-9._-]*@[a-z0-9][a-z0-9.-]*$/.test(payerUpi))
+          fail("Enter the payer’s UPI ID, such as name@bank.");
+        if (payerUpi === o.gpay.upi.trim().toLowerCase())
+          fail("Enter the UPI ID used to send the payment, not the store’s UPI ID.");
+        o.payerUpi = payerUpi;
         o.reference = clean(b.reference);
         o.payerName = clean(b.payerName, 80);
         o.referenceSubmittedAt = now();
@@ -205,6 +225,7 @@ export async function shop({
           fail("Reference changed. Refresh before requesting correction.", 409);
         delete o.reference;
         delete o.payerName;
+        delete o.payerUpi;
         delete o.referenceSubmittedAt;
         o.paymentStatus = "NEEDS_CORRECTION";
       } else if (b.action === "verify") {
