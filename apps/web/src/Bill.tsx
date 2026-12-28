@@ -24,7 +24,9 @@ export function Bill({ order: o }: { order: any }) {
   const paid = o.paymentStatus === "PAID";
   const status = paid
     ? "Paid"
-    : o.paymentStatus === "UNDER_REVIEW"
+    : o.paymentStatus === "NEEDS_CORRECTION"
+      ? "Check UPI reference · Do not pay again"
+      : o.paymentStatus === "UNDER_REVIEW"
       ? "Verification pending"
       : o.gpay
         ? "Awaiting payment"

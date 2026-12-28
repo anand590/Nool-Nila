@@ -41,7 +41,7 @@ export const OrderConfirmationPage: React.FC = () => {
           <strong className="text-brand-maroon font-mono text-base">{orderNumber}</strong>.
         </p>
 
-        {id&&<Pay id={id}/>}
+        {id&&<Pay key={id} id={id}/>}
         {whatsappNumber && <div className="pt-4 max-w-md mx-auto space-y-2">
           <a
             href={whatsappUrl}

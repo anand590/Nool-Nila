@@ -32,6 +32,11 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
     [kind, setKind] = useState("Return"),
     [msg, setMsg] = useState(""),
     [busy, setBusy] = useState(false);
+  const [payer, setPayer] = useState<string | null>(null);
+  const [received, setReceived] = useState("");
+  React.useEffect(() => {
+    setRef(""); setPayer(null); setReceived(""); setMsg("");
+  }, [id]);
   const paymentBlock = React.useRef<HTMLDivElement>(null);
   const focused = React.useRef("");
   React.useLayoutEffect(() => {
@@ -60,20 +65,26 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
         state,
         kind,
         reason,
-        amount: o.totalPaise,
-        reference: admin ? o.reference : reference,
+        amount: action === "verify" ? Math.round(Number(received) * 100) : o.totalPaise,
+        reference: admin && action !== "verify" ? o.reference : reference,
+        payerName: payer ?? o.payerName ?? "",
         confirmed: admin,
       });
+      setRef(""); setPayer(null); setReceived("");
       await refetch();
       void qc.invalidateQueries({ queryKey: ["my-orders"] });
       void qc.invalidateQueries({ queryKey: ["admin-orders"] });
-      setMsg("Order updated.");
+      setMsg(action === "reference" ? "Reference submitted. Please wait for verification." : "Order updated.");
     } catch (e: any) {
+      if (e.status === 409) void refetch();
       setMsg(e.message);
     } finally {
       setBusy(false);
     }
   };
+  const needsCorrection = o.paymentStatus === "NEEDS_CORRECTION";
+  const matches = reference === o.reference && /^\d+(\.\d{1,2})?$/.test(received) &&
+    Math.round(Number(received) * 100) === o.totalPaise;
   const paid = o.paymentStatus === "PAID",
     cancelled = ["CANCELLED", "REJECTED"].includes(o.status);
   const qr = o.gpay
@@ -120,13 +131,19 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
             <p>
               {o.gpay.payee} · {o.gpay.upi}
             </p>
+            <p>Payment note · <strong className="font-mono">{o.orderNumber}</strong></p>
+            {needsCorrection && <p role="alert" className="text-amber-900">
+              {admin ? "Waiting for a corrected UPI transaction ID." : "Please check your existing receipt and correct the UPI transaction ID. Do not pay again."}
+            </p>}
             {o.reference && (
               <p>
-                Reference {o.reference} · awaiting boutique verification. Do not
-                pay again.
+                UPI transaction ID · <strong className="font-mono">{o.reference}</strong>
+                {o.payerName && <> · Payer reported as {o.payerName}</>}
+                {o.referenceSubmittedAt && <> · Submitted {new Date(o.referenceSubmittedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</>}
+                <br />Awaiting boutique verification. Do not pay again.
               </p>
             )}
-            {!admin && !o.reference && (
+            {!admin && !o.reference && !needsCorrection && (
               <>
                 <div ref={paymentBlock}>
                   <QRCodeSVG
@@ -143,43 +160,42 @@ export function Pay({ id, admin = false }: { id: string; admin?: boolean }) {
               </>
             )}
             {!admin ? (
-              <div className="flex flex-wrap gap-2">
-                <input
-                  aria-label="UPI reference"
-                  inputMode="numeric"
-                  maxLength={12}
-                  placeholder="12-digit UPI reference"
-                  value={reference}
-                  onChange={(e) => setRef(e.target.value)}
-                />
-                <button
-                  disabled={busy || !/^\d{12}$/.test(reference)}
-                  onClick={() => send("reference")}
-                >
-                  {o.reference ? "Correct reference" : "Submit reference"}
+              <div className="grid gap-3">
+                <p>After paying, open the successful payment in Google Pay and copy the 12-digit UPI transaction ID (UTR). Use the ID from the receipt, not the order number.</p>
+                <label>Payer name on the receipt (optional)
+                  <input autoComplete="off" maxLength={80} value={payer ?? o.payerName ?? ""}
+                    placeholder="Useful if someone else paid" onChange={e=>setPayer(e.target.value)} />
+                </label>
+                <label>UPI transaction ID
+                  <input inputMode="numeric" autoComplete="off" placeholder="12 digits"
+                    value={reference} onChange={e=>setRef(e.target.value.replace(/[\s-]/g,""))} />
+                </label>
+                <button disabled={busy || !/^\d{12}$/.test(reference)} onClick={()=>send("reference")}>
+                  {o.reference || needsCorrection ? "Correct reference" : "Submit reference"}
                 </button>
               </div>
-            ) : (
-              can("orders.update") &&
-              o.reference && (
-                <button
-                  disabled={busy}
-                  onClick={() => {
-                    if (
-                      confirm(
-                        "I checked the merchant account and received " +
-                          money(o.totalPaise) +
-                          " under " +
-                          o.reference +
-                          ". Mark paid?",
-                      )
-                    )
-                      void send("verify");
-                  }}
-                >
-                  Verify receipt in merchant account
-                </button>
-              )
+            ) : can("orders.update") && o.reference && (
+              <div className="grid gap-3 rounded-lg bg-stone-50 p-4">
+                <strong>Match the incoming credit for {o.customerName}</strong>
+                <p>Use your own bank or GPay receipt. Check the payment note when available. A matching amount or payer name alone is insufficient.</p>
+                <label>UPI transaction ID from your receipt
+                  <input inputMode="numeric" autoComplete="off" value={reference}
+                    onChange={e=>setRef(e.target.value.replace(/[\s-]/g,""))} placeholder="12 digits" />
+                </label>
+                <label>Amount received (₹)
+                  <input inputMode="decimal" autoComplete="off" value={received} placeholder="0.00"
+                    onChange={e=>setReceived(e.target.value.trim())} />
+                </label>
+                {reference && received && <p role="status" className={matches?"text-green-800":"text-red-800"}>
+                  {matches ? "ID and amount match this order." : "ID or amount does not match. Check the receipt."}
+                </p>}
+                <button disabled={busy || !matches} onClick={()=>{
+                  if(confirm("Confirm the credit of "+money(o.totalPaise)+" for "+o.customerName+" · "+o.orderNumber+" · UTR "+reference+"?")) void send("verify");
+                }}>Confirm payment received</button>
+                <button className="secondary" disabled={busy} onClick={()=>{
+                  if(confirm("Release this unverified ID and ask for a correction on the order page?")) void send("correction");
+                }}>Request corrected ID</button>
+              </div>
             )}
           </>
         )}

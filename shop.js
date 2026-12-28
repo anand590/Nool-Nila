@@ -196,10 +196,21 @@ export async function shop({
         if (row.owner !== owner || !/^\d{12}$/.test(clean(b.reference)))
           fail("Enter the 12-digit UPI reference.");
         o.reference = clean(b.reference);
+        o.payerName = clean(b.payerName, 80);
+        o.referenceSubmittedAt = now();
         o.paymentStatus = "UNDER_REVIEW";
+      } else if (b.action === "correction") {
+        permit("orders.update");
+        if (!o.reference || o.reference !== b.reference || o.paymentStatus !== "UNDER_REVIEW")
+          fail("Reference changed. Refresh before requesting correction.", 409);
+        delete o.reference;
+        delete o.payerName;
+        delete o.referenceSubmittedAt;
+        o.paymentStatus = "NEEDS_CORRECTION";
       } else if (b.action === "verify") {
         permit("orders.update");
         if (
+          o.paymentStatus !== "UNDER_REVIEW" ||
           !o.reference ||
           b.reference !== o.reference ||
           b.amount !== o.totalPaise ||
@@ -212,11 +223,18 @@ export async function shop({
       } else fail("Invalid action");
     }
     o.updatedAt = now();
+    // Claim the reference in the same SQLite write as the order update.
+    // Two concurrent submissions cannot both observe an unclaimed reference.
+    const claim = b.action === "reference" || b.action === "verify";
     const update = s(
-      "UPDATE orders SET payload=? WHERE id=? AND payload=?",
-      JSON.stringify(o),
-      id,
-      row.payload,
+      "UPDATE orders SET payload=? WHERE id=? AND payload=?" +
+        (claim ? ` AND NOT EXISTS (
+          SELECT 1 FROM orders AS other WHERE other.id<>?
+          AND json_extract(other.payload,'$.reference')=?
+          AND json_extract(other.payload,'$.status') NOT IN ('REJECTED','CANCELLED')
+        ) AND NOT EXISTS (SELECT 1 FROM shop_payments WHERE reference=?)` : ""),
+      JSON.stringify(o), id, row.payload,
+      ...(claim ? [id, o.reference, o.reference] : []),
     );
     let result;
     try {
@@ -237,14 +255,17 @@ export async function shop({
     } catch {
       fail("Payment reference already used or order changed.", 409);
     }
-    if (!result.meta.changes) fail("Order changed. Refresh and retry.", 409);
+    if (!result.meta.changes) {
+      if (claim) fail("Reference already used or order changed. Check the UPI transaction ID and refresh. Do not pay again.", 409);
+      fail("Order changed. Refresh and retry.", 409);
+    }
     await recordAudit(db, user, "order." + b.action, "order", id);
     if (o.userId && manager)
       await notify(
         db,
         o.userId,
         "request",
-        o.orderNumber + " · " + (o.service?.state || o.paymentStatus),
+        o.orderNumber + " · " + (b.action === "correction" ? "Check your UPI transaction ID. Do not pay again." : o.service?.state || o.paymentStatus),
       );
     return o;
   }

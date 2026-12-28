@@ -10,7 +10,7 @@ export function formatInr(paise: number): string {
   return new Intl.NumberFormat('en-IN', {
     style: 'currency',
     currency: 'INR',
-    maximumFractionDigits: 0,
+    maximumFractionDigits: paise % 100 === 0 ? 0 : 2,
   }).format(rupees);
 }
 

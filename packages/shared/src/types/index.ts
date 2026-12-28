@@ -151,6 +151,9 @@ export interface OrderDto {
   shippingPostalCode: string;
   status: OrderStatus;
   paymentStatus: PaymentStatus;
+  reference?: string;
+  referenceSubmittedAt?: string;
+  payerName?: string;
   items: OrderItemSnapshotDto[];
   subtotalPaise: number;
   shippingFeePaise: number;

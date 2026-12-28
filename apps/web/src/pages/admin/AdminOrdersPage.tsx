@@ -27,6 +27,7 @@ export const AdminOrdersPage: React.FC = () => {
   const selectedStatus = searchParams.get('status') || 'ALL';
   const selectedOrderId = searchParams.get('orderId');
 
+  const [payment, setPayment] = useState('ALL');
   const [searchQuery, setSearchQuery] = useState('');
   const [activeOrder, setActiveOrder] = useState<OrderDto | null>(null);
   const [carrier, setCarrier] = useState('Blue Dart Express');
@@ -36,7 +37,10 @@ export const AdminOrdersPage: React.FC = () => {
   const [statusNotes, setStatusNotes] = useState('');
 
   // Fetch orders list
-  const { data: orders, isLoading } = useQuery({
+  const { data: results, isLoading, refetch, isFetching, error } = useQuery({
+    staleTime: 0,
+    refetchOnWindowFocus: true,
+    refetchInterval: payment === 'UNDER_REVIEW' && !activeOrder ? 20000 : false,
     queryKey: ['admin-orders', selectedStatus, searchQuery],
     queryFn: async () => {
       const params = new URLSearchParams();
@@ -47,6 +51,9 @@ export const AdminOrdersPage: React.FC = () => {
       return res.data;
     },
   });
+
+  const orders = React.useMemo(() => results?.filter(o => payment === 'ALL' ||
+    (o.paymentStatus === payment && (payment === 'PAID' || !['REJECTED','CANCELLED'].includes(o.status)))), [results,payment]);
 
   // Automatically open order modal if orderId in query
   React.useEffect(() => {
@@ -171,18 +178,29 @@ export const AdminOrdersPage: React.FC = () => {
       </div>
 
       {/* Search & Filter Bar */}
-      <div className="flex items-center space-x-4">
-        <div className="relative flex-1 max-w-md">
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="relative flex-1 min-w-[220px] max-w-md">
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="Search by order reference (NN-...), customer name or phone..."
+            aria-label="Search orders and payments" placeholder="UPI transaction ID (UTR), order number, payer, customer or phone"
             className="w-full pl-9 pr-4 py-2 bg-white border border-gray-300 rounded-lg text-xs focus:ring-1 focus:ring-brand-maroon focus:outline-none"
           />
           <Search className="w-4 h-4 text-gray-400 absolute left-3 top-2.5" />
         </div>
+        <select aria-label="GPay status" value={payment} onChange={e=>setPayment(e.target.value)}
+          className="p-2 text-sm rounded-lg border bg-white">
+          <option value="ALL">All payments</option>
+          <option value="UNDER_REVIEW">GPay · Needs verification</option>
+          <option value="AWAITING_GPAY">GPay · Awaiting reference</option>
+          <option value="NEEDS_CORRECTION">GPay · Correction requested</option>
+          <option value="PAID">GPay · Verified</option>
+        </select>
+        <button className="text-sm underline" disabled={isFetching} onClick={()=>void refetch()}>Refresh</button>
       </div>
+      {error && <p role="alert">Order list unavailable. Refresh to retry.</p>}
+      {payment==='UNDER_REVIEW' && <p className="text-xs">This list refreshes every 20 seconds. Match each UPI transaction ID against your incoming credits.</p>}
 
       {/* Orders Table */}
       <div className="bg-white rounded-xl border border-gray-200 shadow-sm overflow-hidden">
@@ -194,6 +212,7 @@ export const AdminOrdersPage: React.FC = () => {
                 <th className="px-6 py-3.5">Customer & Phone</th>
                 <th className="px-6 py-3.5">Destination</th>
                 <th className="px-6 py-3.5">Total Amount</th>
+                <th className="px-4 py-3">GPay receipt</th>
                 <th className="px-6 py-3.5">Status</th>
                 <th className="px-6 py-3.5">Date</th>
                 <th className="px-6 py-3.5 text-right">Actions</th>
@@ -202,13 +221,13 @@ export const AdminOrdersPage: React.FC = () => {
             <tbody className="divide-y divide-gray-100">
               {isLoading ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-gray-400 animate-pulse">
+                  <td colSpan={8} className="px-6 py-12 text-center text-gray-400 animate-pulse">
                     Loading orders...
                   </td>
                 </tr>
               ) : !orders || orders.length === 0 ? (
                 <tr>
-                  <td colSpan={7} className="px-6 py-12 text-center text-gray-400">
+                  <td colSpan={8} className="px-6 py-12 text-center text-gray-400">
                     No orders match your filter criteria.
                   </td>
                 </tr>
@@ -227,6 +246,17 @@ export const AdminOrdersPage: React.FC = () => {
                     </td>
                     <td className="px-6 py-4 font-bold text-brand-maroon">
                       {formatInr(order.totalPaise)}
+                    </td>
+                    <td className="px-4 py-4">
+                      <strong className={order.paymentStatus==='UNDER_REVIEW'?'text-amber-800':'text-stone-700'}>
+                        {order.paymentStatus==='UNDER_REVIEW' ? 'Needs verification' :
+                          order.paymentStatus==='AWAITING_GPAY' ? 'Awaiting reference' :
+                          order.paymentStatus==='NEEDS_CORRECTION' ? 'Correction requested' :
+                          order.paymentStatus==='PAID' ? 'Verified' : '—'}
+                      </strong>
+                      {order.reference && <p className="font-mono select-all">{order.reference}</p>}
+                      {order.payerName && <p>Payer · {order.payerName}</p>}
+                      {order.referenceSubmittedAt && <p className="text-gray-600">Submitted {new Date(order.referenceSubmittedAt).toLocaleString('en-IN',{timeZone:'Asia/Kolkata'})} IST</p>}
                     </td>
                     <td className="px-6 py-4">
                       <span

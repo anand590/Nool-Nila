@@ -139,10 +139,12 @@ test('QR checkout, protected verification, duplicate UTR, coupon and order owner
    assert.equal(o.gpay.upi,cfg.upi);assert.equal(o.paymentStatus,'AWAITING_GPAY');assert.equal(o.discountPaise,Math.floor(p.pricePaise/10));
    await send('shop/order?id='+o.id,null,other,404);
    const reference='123456789012',b={id:o.id,reference,amount:o.totalPaise,confirmed:true};
-   await send('shop/order',{...b,action:'reference'},customer);
-   await send('shop/order',{...b,action:'verify'},customer,403);
-   await send('shop/order',{...b,action:'verify'},cookie,i?409:200);
-   assert.equal((await send('shop/order?id='+o.id,null,customer)).paymentStatus,i?'UNDER_REVIEW':'PAID');
+   await send('shop/order',{...b,action:'reference'},customer,i?409:200);
+   if(!i){
+     await send('shop/order',{...b,action:'verify'},customer,403);
+     await send('shop/order',{...b,action:'verify'},cookie);
+   }
+   assert.equal((await send('shop/order?id='+o.id,null,customer)).paymentStatus,i?'AWAITING_GPAY':'PAID');
  }
  assert.equal((await send('shop/report')).sales.length,1);
  await send('shop/report',null,other,403);
@@ -184,4 +186,46 @@ test('drafts, review queue, archived gallery restore and video byte ranges',asyn
  assert.equal(r.status,200);
  const clip=await worker.fetch(new Request(origin+(await r.json()).data.url,{headers:{Range:'bytes=999998-1000003'}}),env);
  assert.equal(clip.status,206);assert.equal((await clip.arrayBuffer()).byteLength,6);
+});
+
+test('simultaneous equal GPay orders claim one UTR each and require the correct receipt', async()=>{
+  const env=setup();
+  const [admin,a,b]=await Promise.all(['super','user','other'].map(id=>login(env,id)));
+  const api=async(cookie,path,body,status=200)=>{
+    const r=await call(env,path,{cookie,method:body?'POST':'GET',body});
+    assert.equal(r.status,status,path);
+    return (await r.json()).data;
+  };
+  await api(admin,'shop/config',{upi:'test@bank',payee:'Fixture',confirmed:true});
+  const item=(await api(a,'products?inStock=true')).items[0];
+  env.DB.sqlite.prepare('UPDATE inventory SET stock=10 WHERE product_id=?').run(item.id);
+  const people=[a,b];
+  const pair=await Promise.all(people.map(async(cookie,i)=>{
+    await api(cookie,'cart/items',{productId:item.id,quantity:1});
+    const r=await api(cookie,'orders/request',{customerName:['Alice','Bob'][i],customerPhone:'900000000'+i,streetAddress:'Test Street',city:'Test',state:'Tamil Nadu',postalCode:'600001'},201);
+    return r.order;
+  }));
+  assert.equal(pair[0].totalPaise,pair[1].totalPaise);
+  assert.notEqual(pair[0].orderNumber,pair[1].orderNumber);
+  const ref='012345678901', second='123456789012';
+  const claim=(i,reference)=>({action:'reference',id:pair[i].id,reference,payerName:'Sender'+i});
+  const attempts=await Promise.all(people.map((cookie,i)=>call(env,'shop/order',{method:'POST',cookie,body:claim(i,ref)})));
+  assert.deepEqual(attempts.map(r=>r.status).sort(),[200,409]);
+  const winner=attempts.findIndex(r=>r.status===200), loser=1-winner;
+  const correct={...claim(winner,ref),action:'correction'};
+  await api(people[winner],'shop/order',correct,403);
+  await api(admin,'shop/order',correct);
+  await api(people[loser],'shop/order',claim(loser,ref));
+  await api(people[winner],'shop/order',claim(winner,second));
+  const matches=await api(admin,'admin/orders?search='+ref);
+  assert.equal(matches.length,1);
+  assert.equal(matches[0].id,pair[loser].id);
+  assert.ok(matches[0].referenceSubmittedAt);
+  assert.equal((await api(admin,'admin/orders?search=Sender'+winner))[0].id,pair[winner].id);
+  const verify=(i,reference)=>({action:'verify',confirmed:true,id:pair[i].id,amount:pair[i].totalPaise,reference});
+  await api(admin,'shop/order',verify(winner,ref),400);
+  await api(admin,'shop/order',{...verify(loser,ref),amount:1},400);
+  const verified=await Promise.all([api(admin,'shop/order',verify(loser,ref)),api(admin,'shop/order',verify(winner,second))]);
+  assert.ok(verified.every(o=>o.paymentStatus==='PAID'));
+  assert.equal(env.DB.sqlite.prepare('SELECT count(*) n FROM shop_payments').get().n,2);
 });

@@ -123,8 +123,13 @@ export async function handle(request, env, path, products, allProducts, categori
         return ok(stats);
       }      if (path === 'admin/orders' && method === 'GET') {
         const q = new URL(request.url).searchParams, search=(q.get('search') || '').toLowerCase();
-        return ok((await orders()).filter(o=>(!q.get('status') || o.status===q.get('status')) &&
-          (!search || [o.orderNumber,o.customerName,o.customerPhone].join(' ').toLowerCase().includes(search))));
+        const digits=search.replace(/[\s-]/g,'');
+        return ok((await orders()).filter(o=>{
+          if(q.get('status') && o.status!==q.get('status')) return false;
+          if(/^\d{12}$/.test(digits)) return o.reference===digits;
+          return !search || o.reference===digits || [o.orderNumber,o.customerName,o.customerPhone,o.reference,o.payerName]
+            .some(field=>field?.toLowerCase().includes(search.trim()));
+        }));
       }
       const match = path.match(/^admin\/orders\/([a-f0-9-]+)\/status$/);
       if (match && method === 'PATCH') {
